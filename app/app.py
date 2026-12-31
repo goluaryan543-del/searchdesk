@@ -19,9 +19,12 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-__version__ = "2.0.4"
+__version__ = "2.0.5"
 
 GOOGLE_SEARCH = "https://www.google.com/search?udm=14&q="
+
+# The app window shows our own site: the search page + Google-style results.
+SITE_URL = "https://goluaryan543-del.github.io/searchdesk/"
 
 LOGO_LETTERS = (
     ("S", "#f2c14e"), ("e", "#e8c25a"), ("a", "#dec366"), ("r", "#d4c472"),
@@ -216,17 +219,14 @@ def main() -> None:
 
     import webview  # pywebview: Edge WebView2 on Windows
 
-    api = Api()
     window = webview.create_window(
         f"SearchDesk {__version__}",
-        html=_home_html(),
-        width=1040,
-        height=740,
-        min_size=(600, 440),
+        url=SITE_URL,
+        width=1200,
+        height=820,
+        min_size=(720, 520),
         background_color="#0b0e14",
-        js_api=api,
     )
-    api.window = window
     webview.start(user_agent=USER_AGENT)
 
 
