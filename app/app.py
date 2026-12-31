@@ -17,8 +17,9 @@ import sys
 import tempfile
 import urllib.parse
 import urllib.request
+import webbrowser
 
-__version__ = "2.0.0"
+__version__ = "2.0.1"
 
 GOOGLE_SEARCH = "https://www.google.com/search?q="
 
@@ -51,6 +52,8 @@ HOME_HTML = """<!doctype html>
   .chip { background: #121a26; border: 1px solid #1f2a3a; color: #5eead4; font: inherit; font-size: 13px; padding: 10px 16px; border-radius: 10px; cursor: pointer; }
   .chip:hover { border-color: #5eead4; }
   footer { padding: 10px 26px; font-size: 11px; color: #5b6675; }
+  .notice { margin: 18px 0 0; max-width: 640px; text-align: center; font-size: 13px; color: #f2c14e; min-height: 18px; }
+  .chrome { margin-top: 12px; background: #1f2a3a; color: #eef2f7; font-size: 13px; padding: 10px 20px; border-radius: 12px; }
 </style>
 </head>
 <body>
@@ -66,6 +69,8 @@ HOME_HTML = """<!doctype html>
     <button class="chip" type="button" data-q="Weather in Delhi">Weather in Delhi</button>
     <button class="chip" type="button" data-q="Today's news">Today's news</button>
   </div>
+  <p id="notice" class="notice">__NOTICE__</p>
+  <button id="chrome" class="chrome" type="button">Chrome me kholo</button>
 </main>
 <footer>SearchDesk __VERSION__  ·  opens Google in this window</footer>
 <script>
@@ -80,15 +85,22 @@ HOME_HTML = """<!doctype html>
   document.querySelectorAll('.chip').forEach((chip) => {
     chip.addEventListener('click', () => { box.value = chip.dataset.q; go(chip.dataset.q); });
   });
+  document.getElementById('chrome').addEventListener('click', () => {
+    if (window.pywebview && window.pywebview.api) window.pywebview.api.open_browser(box.value);
+  });
 </script>
 </body>
 </html>
 """
 
 
-def _home_html() -> str:
+def _home_html(notice: str = "") -> str:
     logo = "".join(f'<span style="color:{color}">{letter}</span>' for letter, color in LOGO_LETTERS)
-    return HOME_HTML.replace("__LOGO__", logo).replace("__VERSION__", __version__)
+    return (
+        HOME_HTML.replace("__LOGO__", logo)
+        .replace("__VERSION__", __version__)
+        .replace("__NOTICE__", notice)
+    )
 
 
 def search_url(query: str) -> str:
@@ -109,6 +121,14 @@ class Api:
 
     def home(self) -> None:
         self.window.load_html(_home_html())
+
+    def open_browser(self, query: str = "") -> None:
+        """Open the same Google search in the default browser (Chrome/Edge)."""
+        text = (query or "").strip()
+        if text:
+            webbrowser.open(search_url(text))
+        else:
+            webbrowser.open("https://www.google.com/")
 
 
 REPO = "goluaryan543-del/searchdesk"
@@ -177,6 +197,28 @@ def apply_update(url: str) -> None:
     os._exit(0)
 
 
+BLOCK_NOTICE = (
+    "Google ne is window me 'unusual traffic' check dikhaya. "
+    "Neeche 'Chrome me kholo' dabao, ya thodi der baad phir try karo."
+)
+
+
+def _on_loaded(window) -> None:
+    """If Google shows its block page, go back home with a message."""
+    try:
+        url = window.get_current_url() or ""
+        if "/sorry/" in url or "unusual traffic" in url:
+            window.load_html(_home_html(notice=BLOCK_NOTICE))
+    except Exception:
+        pass
+
+
+USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 Edg/126.0.0.0"
+)
+
+
 def main() -> None:
     if "--version" in sys.argv:
         print(f"SearchDesk {__version__}")
@@ -200,7 +242,8 @@ def main() -> None:
         js_api=api,
     )
     api.window = window
-    webview.start()
+    window.events.loaded += _on_loaded
+    webview.start(user_agent=USER_AGENT)
 
 
 if __name__ == "__main__":

@@ -27,7 +27,7 @@ class HomePageTests(unittest.TestCase):
         html = app._home_html()
         self.assertIn('id="q"', html)
         self.assertIn("pywebview.api.search", html)
-        self.assertIn("SearchDesk 2.0.0", html)
+        self.assertIn(f"SearchDesk {app.__version__}", html)
         self.assertNotIn("__LOGO__", html)
         self.assertNotIn("__VERSION__", html)
 
