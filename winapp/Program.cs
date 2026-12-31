@@ -14,7 +14,7 @@ namespace SearchDesk
 {
     internal static class Program
     {
-        public const string Version = "4.0.0";
+        public const string Version = "4.0.1";
         public const string Repo = "goluaryan543-del/searchdesk";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/?app=1";
 
@@ -63,6 +63,9 @@ namespace SearchDesk
         private bool _isMax;
         private Rectangle _restoreBounds;
         private bool _ready;
+        private CoreWebView2Environment _env;
+        private const string CleanUserAgent =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0";
 
         public MainForm()
         {
@@ -124,8 +127,13 @@ namespace SearchDesk
         {
             try
             {
-                await _chrome.EnsureCoreWebView2Async();
-                await _sidebar.EnsureCoreWebView2Async();
+                // persistent profile (cookies survive) + plain browser user-agent
+                _env = await CoreWebView2Environment.CreateAsync(
+                    null,
+                    Path.Combine(DataDir(), "WebView2"),
+                    new CoreWebView2EnvironmentOptions("--disable-blink-features=AutomationControlled"));
+                await _chrome.EnsureCoreWebView2Async(_env);
+                await _sidebar.EnsureCoreWebView2Async(_env);
 
                 var cs = _chrome.CoreWebView2.Settings;
                 cs.AreDefaultContextMenusEnabled = false;
@@ -172,10 +180,11 @@ namespace SearchDesk
             _tabs.Add(tab);
             try
             {
-                await view.EnsureCoreWebView2Async();
+                await view.EnsureCoreWebView2Async(_env);
                 var st = view.CoreWebView2.Settings;
                 st.AreDefaultContextMenusEnabled = false;
                 st.IsStatusBarEnabled = false;
+                st.UserAgent = CleanUserAgent;
                 view.CoreWebView2.NewWindowRequested += (s, e) =>
                 {
                     e.Handled = true;
