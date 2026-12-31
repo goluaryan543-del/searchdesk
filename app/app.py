@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-__version__ = "2.0.7"
+__version__ = "2.0.8"
 
 GOOGLE_SEARCH = "https://www.google.com/search?udm=14&q="
 
@@ -252,7 +252,7 @@ def main() -> None:
         min_size=(720, 520),
         background_color="#0b0e14",
         frameless=True,
-        easy_drag=True,
+        easy_drag=False,
         js_api=api,
     )
     api.window = window

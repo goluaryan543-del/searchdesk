@@ -127,9 +127,10 @@ body.results-mode .blob{display:none}
 
 <!-- TAB STRIP -->
 <div class="flex flex-col gap-2">
-<div class="flex items-center gap-1.5 h-10 pywebview-drag-region">
+<div class="flex items-center gap-1.5 h-10">
 <div id="tabgoogle" class="cursor-pointer bg-white/90 rounded-[14px] h-9 px-3 flex items-center gap-2 w-52 shadow-[0_4px_14px_-6px_rgba(40,50,90,.25)]"><span class="w-4 h-4 rounded-full bg-[conic-gradient(#ea4335,#fbbc05,#34a853,#4285f4,#ea4335)]"></span><span class="text-[12px] font-medium flex-1">Google</span><svg id="closetab" class="i !w-3.5 text-mute cursor-pointer" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"></path></svg></div>
 <button id="newtabbtn" type="button" title="New tab" class="w-8 h-8 rounded-full hover:bg-white/50 text-mute grid place-items-center cursor-pointer"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg></button>
+<div class="pywebview-drag-region flex-1 h-8"></div>
 <div class="ml-auto flex items-center gap-2">
 <button id="aichatbtn" type="button" class="cursor-pointer glass rounded-full h-9 px-4 flex items-center gap-2 text-[12px] font-medium border-0"><svg class="i !w-4 text-brand" viewBox="0 0 24 24"><path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"></path></svg>AI Chat</button>
 <div class="flex items-center gap-0.5 pl-2 text-mute"><button id="winmin" type="button" title="Minimise" class="winbtn"><svg class="i !w-4" viewBox="0 0 24 24"><path d="M5 12h14"></path></svg></button><button id="winmax" type="button" title="Full screen" class="winbtn"><svg class="i !w-4" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"></rect></svg></button><button id="winclose" type="button" title="Close" class="winbtn close"><svg class="i !w-4" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div></div></div>
@@ -463,7 +464,7 @@ body.results-mode .blob{display:none}
   document.addEventListener('click', function(){ document.getElementById('menu').classList.remove('show'); });
 
   // ---- main ----
-  var searchMode = 'demo';
+  var searchMode = 'google';
   var modePills = {
     demo: document.getElementById('searchpill'),
     ai: document.getElementById('aimode'),
@@ -488,8 +489,14 @@ body.results-mode .blob{display:none}
   function doSearch(query){
     var q = (query || '').trim();
     if (!q) return;
+    if (searchMode === 'google') {
+      // the real Google results page, loaded inside this window (like a browser)
+      window.location.href = 'https://www.google.com/search?q=' + encodeURIComponent(q);
+      return;
+    }
     showResults(q);
   }
+  setSearchMode(searchMode);
   on('searchpill', function(){ setSearchMode('demo'); box.focus(); });
   on('aimode', function(){ openTab('https://gemini.google.com/'); });
   on('googlepill', function(){ setSearchMode('google'); box.focus(); toast('Google Search — asli Google results'); });
