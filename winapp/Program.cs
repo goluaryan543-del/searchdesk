@@ -14,7 +14,7 @@ namespace SearchDesk
 {
     internal static class Program
     {
-        public const string Version = "4.0.2";
+        public const string Version = "4.0.3";
         public const string Repo = "goluaryan543-del/searchdesk";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/?app=1";
 
@@ -452,34 +452,33 @@ namespace SearchDesk
 <!doctype html>
 <html><head><meta charset="utf-8">
 <style>
-  html,body{margin:0;height:100%;font-family:"Google Sans","Segoe UI",system-ui,sans-serif;background:#eef1f8;overflow:hidden}
+  html,body{margin:0;height:100%;font-family:"Segoe UI",system-ui,sans-serif;background:#f5f7fb;overflow:hidden;-webkit-font-smoothing:antialiased}
   body{display:flex;flex-direction:column;gap:6px;padding:8px 10px;box-sizing:border-box}
   .row{display:flex;align-items:center;gap:8px;min-width:0}
-  .tabs{display:flex;align-items:center;gap:6px;flex:1;min-width:0;overflow:hidden}
-  .tab{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.55);border-radius:14px;height:36px;padding:0 8px 0 12px;max-width:220px;min-width:90px;font-size:12px;font-weight:500;color:#5b6478;cursor:pointer;border:1px solid transparent;transition:background .15s,color .15s,border-color .15s}
-  .tab:hover{background:rgba(255,255,255,.85);color:#1c2233}
-  .tab.active{background:#fff;color:#1c2233;border-color:rgba(28,34,51,.08);box-shadow:0 4px 14px -8px rgba(40,50,90,.45)}
-  .tab .dot{width:15px;height:15px;border-radius:50%;background:conic-gradient(#ea4335,#fbbc05,#34a853,#4285f4,#ea4335);flex:none}
+  .tabs{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;flex:0 1 auto}
+  .tab{display:flex;align-items:center;gap:8px;height:36px;padding:0 6px 0 10px;border-radius:10px;background:#e9edf5;border:1px solid transparent;font-size:12.5px;font-weight:500;color:#5b6478;cursor:pointer;flex:1 1 180px;max-width:220px;min-width:56px;transition:background .12s,border-color .12s,color .12s}
+  .tab:hover{background:#fff;color:#1c2233;border-color:#dfe5ef}
+  .tab.active{background:#fff;color:#1c2233;border-color:#d3dcec;box-shadow:0 1px 2px rgba(20,30,60,.06)}
+  .tab .dot{width:14px;height:14px;border-radius:50%;background:conic-gradient(#ea4335,#fbbc05,#34a853,#4285f4,#ea4335);flex:none}
   .tab .ttl{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .tab .x{width:22px;height:22px;border-radius:999px;display:grid;place-items:center;border:0;background:transparent;color:#8a94a6;font-size:12px;cursor:pointer;flex:none}
-  .tab .x:hover{background:rgba(28,34,51,.1);color:#1c2233}
+  .tab .x{width:22px;height:22px;border-radius:8px;display:grid;place-items:center;border:0;background:transparent;color:#8a94a6;font-size:11px;cursor:pointer;flex:none}
+  .tab .x:hover{background:#e6ebf3;color:#1c2233}
+  .tabs.many .tab{flex-basis:56px}
+  .tabs.many .tab .ttl{display:none}
   .sp{flex:1;height:36px;cursor:grab}
   button{border:0;background:transparent;cursor:pointer;font:inherit;color:#5b6478}
-  .ic{width:34px;height:34px;border-radius:999px;display:grid;place-items:center;font-size:15px;transition:background .15s,color .15s,transform .12s}
-  .ic:hover{background:rgba(28,34,51,.09);color:#1c2233}
-  .ic:active{transform:scale(.94)}
-  .ic[disabled]{opacity:.32;cursor:default}
-  .ic[disabled]:hover{background:transparent;color:#5b6478}
-  .nav{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:rgba(255,255,255,.6);border:1px solid rgba(28,34,51,.06);transition:background .15s,border-color .15s,transform .12s,box-shadow .15s}
-  .nav:hover{background:#fff;border-color:rgba(28,34,51,.14);box-shadow:0 4px 12px -6px rgba(40,50,90,.5)}
-  .nav:active{transform:scale(.95)}
-  .nav[disabled]{opacity:.35;cursor:default;box-shadow:none}
+  .ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-size:15px;transition:background .12s,color .12s}
+  .ic:hover{background:#e6ebf3;color:#1c2233}
+  .nav{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:#fff;border:1px solid #dfe5ef;color:#3b4757;transition:background .12s,border-color .12s,box-shadow .12s,transform .1s}
+  .nav:hover{border-color:#c2cfe4;box-shadow:0 2px 6px rgba(20,30,60,.1)}
+  .nav:active{transform:scale(.96)}
+  .nav[disabled]{opacity:.38;cursor:default;box-shadow:none}
   .nav svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-  .pill{height:36px;border-radius:999px;background:rgba(255,255,255,.7);padding:0 14px;font-size:12px;font-weight:500;color:#1c2233;transition:background .15s}
-  .pill:hover{background:#fff}
-  .addr{flex:1;height:36px;border-radius:999px;background:rgba(255,255,255,.88);display:flex;align-items:center;padding:0 14px;font-size:13px;color:#5b6478;outline:none;border:1px solid transparent;transition:border-color .15s,background .15s}
-  .addr:focus{background:#fff;border-color:rgba(59,108,246,.45)}
-  .star{font-size:15px}
+  .pill{height:36px;border-radius:10px;background:#fff;border:1px solid #dfe5ef;padding:0 14px;font-size:12px;font-weight:600;color:#1c2233}
+  .pill:hover{border-color:#c2cfe4;box-shadow:0 2px 6px rgba(20,30,60,.1)}
+  .addr{flex:1;height:36px;border-radius:10px;background:#fff;display:flex;align-items:center;padding:0 14px;font-size:13px;color:#334155;outline:none;border:1px solid #dfe5ef}
+  .addr:focus{border-color:#3b6cf6;box-shadow:0 0 0 3px rgba(59,108,246,.14)}
+  .star{font-size:16px}
   .star.on{color:#f0b400}
 </style></head>
 <body>
@@ -524,8 +523,10 @@ namespace SearchDesk
   addr.onfocus = function(){ addr.select(); };
 
   function drawTabs(tabs, active){
+    tabs = tabs || [];
+    tabsEl.className = 'tabs' + (tabs.length > 7 ? ' many' : '');
     tabsEl.textContent = '';
-    (tabs || []).forEach(function(t){
+    tabs.forEach(function(t){
       var el = document.createElement('div');
       el.className = 'tab' + (t.id === active ? ' active' : '');
       el.title = t.title;
@@ -559,21 +560,20 @@ namespace SearchDesk
 <!doctype html>
 <html><head><meta charset="utf-8">
 <style>
-  html,body{margin:0;height:100%;font-family:"Google Sans","Segoe UI",system-ui,sans-serif;background:#eef1f8;overflow:hidden}
+  html,body{margin:0;height:100%;font-family:"Segoe UI",system-ui,sans-serif;background:#f5f7fb;overflow:hidden;-webkit-font-smoothing:antialiased}
   body{display:flex;height:100%}
-  .rail{width:56px;flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0;box-sizing:border-box;border-right:1px solid rgba(28,34,51,.07)}
-  .rail button{width:38px;height:38px;border-radius:12px;border:0;background:transparent;cursor:pointer;font-size:16px;color:#5b6478;display:grid;place-items:center;transition:background .15s,color .15s,transform .12s}
-  .rail button:hover{background:rgba(28,34,51,.09);color:#1c2233}
-  .rail button:active{transform:scale(.94)}
-  .rail button.on{background:#fff;color:#1c2233;box-shadow:0 4px 12px -8px rgba(40,50,90,.5)}
-  .sep{width:26px;height:1px;background:rgba(28,34,51,.12);margin:6px 0}
-  .panel{flex:1;min-width:0;display:none;flex-direction:column;overflow:hidden;background:rgba(255,255,255,.7)}
+  .rail{width:56px;flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0;box-sizing:border-box;border-right:1px solid #e2e8f2}
+  .rail button{width:38px;height:38px;border-radius:10px;border:1px solid transparent;background:transparent;cursor:pointer;font-size:16px;color:#5b6478;display:grid;place-items:center;transition:background .12s,color .12s,border-color .12s}
+  .rail button:hover{background:#fff;border-color:#dfe5ef;color:#1c2233}
+  .rail button.on{background:#fff;border-color:#d3dcec;color:#1c2233}
+  .sep{width:26px;height:1px;background:#dfe5ef;margin:6px 0}
+  .panel{flex:1;min-width:0;display:none;flex-direction:column;overflow:hidden;background:#fff;border-right:1px solid #e2e8f2}
   .panel.open{display:flex}
-  .head{display:flex;align-items:center;gap:8px;padding:12px 14px;font-size:13px;font-weight:600;color:#1c2233;border-bottom:1px solid rgba(28,34,51,.08)}
+  .head{display:flex;align-items:center;gap:8px;padding:12px 14px;font-size:13px;font-weight:600;color:#1c2233;border-bottom:1px solid #e8edf5}
   .head button{margin-left:auto;border:0;background:transparent;cursor:pointer;font-size:14px;color:#5b6478}
   .list{flex:1;overflow:auto;padding:8px}
-  .item{display:block;width:100%;text-align:left;border:0;background:transparent;border-radius:10px;padding:8px 10px;font-size:12px;color:#1c2233;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .item:hover{background:rgba(28,34,51,.07)}
+  .item{display:block;width:100%;text-align:left;border:0;background:transparent;border-radius:8px;padding:8px 10px;font-size:12px;color:#1c2233;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .item:hover{background:#eef2f8}
   .empty{padding:14px;font-size:12px;color:#8a94a6}
 </style></head>
 <body>
