@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-__version__ = "2.0.8"
+__version__ = "2.0.9"
 
 GOOGLE_SEARCH = "https://www.google.com/search?udm=14&q="
 
@@ -207,6 +207,76 @@ USER_AGENT = (
 )
 
 
+CHROME_JS = r"""
+(function () {
+  try {
+    if (window.__sdChrome) return;
+    if (location.hostname === 'goluaryan543-del.github.io') return;
+    window.__sdChrome = true;
+    var H = 92;
+    var css = document.createElement('style');
+    css.textContent = [
+      '#sdc{position:fixed;left:0;right:0;top:0;height:' + H + 'px;z-index:2147483647;background:#eef1f8;font-family:"Google Sans","Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;gap:6px;padding:8px 10px;box-sizing:border-box;box-shadow:0 4px 14px rgba(40,50,90,.18)}',
+      '#sdc .row{display:flex;align-items:center;gap:8px}',
+      '#sdc .tab{display:flex;align-items:center;gap:8px;background:#fff;border-radius:14px;height:36px;padding:0 12px;width:200px;font-size:12px;font-weight:500;color:#1c2233}',
+      '#sdc .dot{width:16px;height:16px;border-radius:50%;background:conic-gradient(#ea4335,#fbbc05,#34a853,#4285f4,#ea4335)}',
+      '#sdc button{border:0;background:transparent;cursor:pointer;font:inherit;color:#5b6478}',
+      '#sdc .ic{width:34px;height:34px;border-radius:999px;display:grid;place-items:center;font-size:15px}',
+      '#sdc .ic:hover{background:rgba(28,34,51,.08);color:#1c2233}',
+      '#sdc .addr{flex:1;height:36px;border-radius:999px;background:rgba(255,255,255,.85);display:flex;align-items:center;padding:0 14px;font-size:13px;color:#5b6478;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}',
+      '#sdc .pill{height:36px;border-radius:999px;background:rgba(255,255,255,.7);padding:0 14px;font-size:12px;font-weight:500;color:#1c2233}',
+      '#sdc .sp{flex:1}'
+    ].join('');
+    (document.head || document.documentElement).appendChild(css);
+    document.documentElement.style.marginTop = H + 'px';
+
+    var bar = document.createElement('div');
+    bar.id = 'sdc';
+    bar.innerHTML =
+      '<div class="row">' +
+        '<div class="tab"><span class="dot"></span><span class="ttl">Google</span></div>' +
+        '<button class="ic" id="sdcNew" title="New tab">+</button>' +
+        '<div class="sp"></div>' +
+        '<button class="pill" id="sdcAi">\u2726 AI Chat</button>' +
+        '<button class="ic" id="sdcMin" title="Minimise">\u2013</button>' +
+        '<button class="ic" id="sdcMax" title="Full screen">\u25a1</button>' +
+        '<button class="ic" id="sdcClose" title="Close">\u2715</button>' +
+      '</div>' +
+      '<div class="row">' +
+        '<button class="ic" id="sdcBack" title="Back">\u2190</button>' +
+        '<button class="ic" id="sdcFwd" title="Forward">\u2192</button>' +
+        '<button class="ic" id="sdcRel" title="Reload">\u21bb</button>' +
+        '<div class="addr" id="sdcAddr"></div>' +
+      '</div>';
+    (document.body || document.documentElement).appendChild(bar);
+
+    var addr = document.getElementById('sdcAddr');
+    addr.textContent = location.href;
+
+    function api(name) {
+      return (window.pywebview && window.pywebview.api && window.pywebview.api[name]) ? window.pywebview.api : null;
+    }
+    document.getElementById('sdcBack').onclick = function () { history.back(); };
+    document.getElementById('sdcFwd').onclick = function () { history.forward(); };
+    document.getElementById('sdcRel').onclick = function () { location.reload(); };
+    document.getElementById('sdcNew').onclick = function () { location.href = 'https://goluaryan543-del.github.io/searchdesk/'; };
+    document.getElementById('sdcAi').onclick = function () { location.href = 'https://chatgpt.com/'; };
+    document.getElementById('sdcMin').onclick = function () { var a = api('minimise'); if (a) a.minimise(); };
+    document.getElementById('sdcMax').onclick = function () { var a = api('maximise'); if (a) a.maximise(); };
+    document.getElementById('sdcClose').onclick = function () { var a = api('close'); if (a) a.close(); };
+  } catch (e) {}
+})();
+"""
+
+
+def _inject_chrome(window) -> None:
+    """Draw our own browser chrome over pages loaded inside the app window."""
+    try:
+        window.evaluate_js(CHROME_JS)
+    except Exception:
+        pass
+
+
 class WindowApi:
     """The window buttons on the site's tab strip (frameless window)."""
 
@@ -256,6 +326,7 @@ def main() -> None:
         js_api=api,
     )
     api.window = window
+    window.events.loaded += _inject_chrome
     webview.start(user_agent=USER_AGENT)
 
 
