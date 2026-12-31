@@ -1,0 +1,6 @@
+# Runtime: pywebview (on Windows it uses the Edge WebView2 runtime that
+# ships with Windows 10/11; nothing else to install).
+pywebview>=5.0
+
+# Build time only (to make SearchDesk.exe):
+pyinstaller>=6.0
