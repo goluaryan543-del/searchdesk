@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-__version__ = "2.0.5"
+__version__ = "2.0.6"
 
 GOOGLE_SEARCH = "https://www.google.com/search?udm=14&q="
 
@@ -221,7 +221,7 @@ def main() -> None:
 
     window = webview.create_window(
         f"SearchDesk {__version__}",
-        url=SITE_URL,
+        url=SITE_URL + '?v=' + __version__,
         width=1200,
         height=820,
         min_size=(720, 520),
