@@ -127,7 +127,7 @@ body.results-mode .blob{display:none}
 
 <!-- TAB STRIP -->
 <div class="flex flex-col gap-2">
-<div class="flex items-center gap-1.5 h-10">
+<div class="flex items-center gap-1.5 h-10 pywebview-drag-region">
 <div id="tabgoogle" class="cursor-pointer bg-white/90 rounded-[14px] h-9 px-3 flex items-center gap-2 w-52 shadow-[0_4px_14px_-6px_rgba(40,50,90,.25)]"><span class="w-4 h-4 rounded-full bg-[conic-gradient(#ea4335,#fbbc05,#34a853,#4285f4,#ea4335)]"></span><span class="text-[12px] font-medium flex-1">Google</span><svg id="closetab" class="i !w-3.5 text-mute cursor-pointer" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"></path></svg></div>
 <button id="newtabbtn" type="button" title="New tab" class="w-8 h-8 rounded-full hover:bg-white/50 text-mute grid place-items-center cursor-pointer"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg></button>
 <div class="ml-auto flex items-center gap-2">
@@ -231,10 +231,10 @@ body.results-mode .blob{display:none}
     <p id="gksub" class="text-[13px] text-[#9aa0a6] m-0 mt-1"></p>
 
     <div class="flex gap-3 mt-4 flex-wrap">
-      <div class="gimg big"></div>
+      <div id="gimgBig" class="gimg big"></div>
       <div class="flex flex-col gap-3">
-        <div class="gimg small"></div>
-        <div class="gimg small"></div>
+        <div id="gimgS1" class="gimg small"></div>
+        <div id="gimgS2" class="gimg small"></div>
       </div>
       <div class="gcard w-[250px]">
         <div class="gthumb"></div>
@@ -385,12 +385,26 @@ body.results-mode .blob{display:none}
   on('closetab', function(event){ event.stopPropagation(); document.getElementById('tabgoogle').style.display = 'none'; toast('Tab band'); });
   on('mutebtn', function(event){ event.stopPropagation(); window.__muted = !window.__muted; toast(window.__muted ? 'Sound muted' : 'Sound on'); });
   on('aichatbtn', function(){ openTab('https://chatgpt.com/'); });
-  on('winmin', function(){ toast('Minimise — browser window ka kaam hai'); });
+  function appApi(name){
+    return (window.pywebview && window.pywebview.api && window.pywebview.api[name]) ? window.pywebview.api : null;
+  }
+  on('winmin', function(){
+    var api = appApi('minimise');
+    if (api) { api.minimise(); return; }
+    toast('Minimise — browser window ka kaam hai');
+  });
   on('winmax', function(){
+    var api = appApi('maximise');
+    if (api) { api.maximise(); return; }
     if (document.fullscreenElement) { document.exitFullscreen(); }
     else if (document.documentElement.requestFullscreen) { document.documentElement.requestFullscreen(); }
   });
-  on('winclose', function(){ window.close(); toast('Tab band karne ke liye browser ka ✕ dabao'); });
+  on('winclose', function(){
+    var api = appApi('close');
+    if (api) { api.close(); return; }
+    window.close();
+    toast('Tab band karne ke liye browser ka ✕ dabao');
+  });
 
   // ---- toolbar ----
   on('backbtn', function(){ history.back(); });
@@ -594,6 +608,67 @@ body.results-mode .blob{display:none}
     return out;
   }
 
+  function setTile(id, url){
+    var el = document.getElementById(id);
+    if (!el || !url) return;
+    el.style.backgroundImage = 'url("' + url + '")';
+    el.style.backgroundSize = 'cover';
+    el.style.backgroundPosition = 'center';
+  }
+
+  function renderStories(items, query){
+    if (!items || !items.length) return;
+    var cards = items.slice(0, 4);
+    gnews.innerHTML = cards.map(function(it){
+      var img = it.thumb ? '<span class="th" style="background-image:url(\'' + it.thumb + '\');background-size:cover;background-position:center"></span>'
+                         : '<span class="th" style="background:linear-gradient(135deg,#4285f4,#8ab4f8)"></span>';
+      return '<a class="gnews" href="' + esc(it.url) + '">' + img +
+        '<div class="p-3"><p class="text-[11px] text-[#9aa0a6] m-0">Wikipedia</p>' +
+        '<p class="text-[14px] mt-1 mb-0">' + esc(it.title) + '</p></div></a>';
+    }).join('');
+  }
+
+  var realToken = 0;
+  function fetchReal(query){
+    var token = ++realToken;
+    var enc = encodeURIComponent(query);
+    var wikiUrl = 'https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*' +
+      '&generator=search&gsrsearch=' + enc + '&gsrlimit=8' +
+      '&prop=pageimages|extracts|info&inprop=url&exintro=1&explaintext=1&exlimit=8&piprop=thumbnail&pithumbsize=500';
+    fetch(wikiUrl).then(function(r){ return r.json(); }).then(function(d){
+      if (token !== realToken) return;
+      var pages = (d && d.query && d.query.pages) ? Object.keys(d.query.pages).map(function(k){ return d.query.pages[k]; }) : [];
+      pages.sort(function(a, b){ return (a.index || 0) - (b.index || 0); });
+      var items = pages.map(function(p){
+        return {
+          title: p.title,
+          url: p.fullurl || ('https://en.wikipedia.org/wiki/' + encodeURIComponent(String(p.title).replace(/ /g, '_'))),
+          site: 'Wikipedia',
+          snippet: String(p.extract || '').slice(0, 200),
+          thumb: p.thumbnail && p.thumbnail.source
+        };
+      });
+      if (items.length) {
+        renderList(query, items);
+        renderStories(items, query);
+        var withImg = items.filter(function(i){ return i.thumb; });
+        if (withImg[0]) setTile('gimgBig', withImg[0].thumb);
+        if (withImg[1]) setTile('gimgS1', withImg[1].thumb);
+        if (withImg[2]) setTile('gimgS2', withImg[2].thumb);
+      }
+    }).catch(function(){});
+    fetch('https://api.duckduckgo.com/?q=' + enc + '&format=json&no_html=1&skip_disambig=1')
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if (token !== realToken) return;
+        if (d && d.Image) setTile('gimgBig', 'https://duckduckgo.com' + d.Image);
+        if (d && d.AbstractText) {
+          gabout.textContent = d.AbstractText;
+          if (d.AbstractSource) gksub.textContent = d.AbstractSource;
+        }
+      }).catch(function(){});
+  }
+
   var googleToken = 0;
   function fetchGoogle(query){
     var token = ++googleToken;
@@ -730,6 +805,7 @@ body.results-mode .blob{display:none}
     renderTab('all', q);
     renderNews(q);
     loadWiki(q);
+    fetchReal(q);
     fetchGoogle(q);
     window.scrollTo(0, 0);
   }

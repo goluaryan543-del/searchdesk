@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-__version__ = "2.0.6"
+__version__ = "2.0.7"
 
 GOOGLE_SEARCH = "https://www.google.com/search?udm=14&q="
 
@@ -207,6 +207,30 @@ USER_AGENT = (
 )
 
 
+class WindowApi:
+    """The window buttons on the site's tab strip (frameless window)."""
+
+    window = None
+
+    def minimise(self) -> None:
+        try:
+            self.window.minimize()
+        except Exception:
+            pass
+
+    def maximise(self) -> None:
+        try:
+            self.window.toggle_fullscreen()
+        except Exception:
+            pass
+
+    def close(self) -> None:
+        try:
+            self.window.destroy()
+        except Exception:
+            pass
+
+
 def main() -> None:
     if "--version" in sys.argv:
         print(f"SearchDesk {__version__}")
@@ -219,6 +243,7 @@ def main() -> None:
 
     import webview  # pywebview: Edge WebView2 on Windows
 
+    api = WindowApi()
     window = webview.create_window(
         f"SearchDesk {__version__}",
         url=SITE_URL + '?v=' + __version__,
@@ -226,7 +251,11 @@ def main() -> None:
         height=820,
         min_size=(720, 520),
         background_color="#0b0e14",
+        frameless=True,
+        easy_drag=True,
+        js_api=api,
     )
+    api.window = window
     webview.start(user_agent=USER_AGENT)
 
 
