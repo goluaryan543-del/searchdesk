@@ -11,13 +11,13 @@ class SearchUrlTests(unittest.TestCase):
     def test_builds_google_url(self) -> None:
         self.assertEqual(
             app.search_url("python download"),
-            "https://www.google.com/search?q=python+download",
+            "https://www.google.com/search?udm=14&q=python+download",
         )
 
     def test_strips_spaces_and_encodes(self) -> None:
         self.assertEqual(
             app.search_url("  weather in delhi  "),
-            "https://www.google.com/search?q=weather+in+delhi",
+            "https://www.google.com/search?udm=14&q=weather+in+delhi",
         )
         self.assertIn("%26", app.search_url("a&b"))
 
@@ -50,7 +50,7 @@ class ApiTests(unittest.TestCase):
         api.search("python download")
         self.assertEqual(
             api.window.urls,
-            ["https://www.google.com/search?q=python+download"],
+            ["https://www.google.com/search?udm=14&q=python+download"],
         )
 
     def test_empty_query_does_nothing(self) -> None:

@@ -19,9 +19,9 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-__version__ = "2.0.1"
+__version__ = "2.0.2"
 
-GOOGLE_SEARCH = "https://www.google.com/search?q="
+GOOGLE_SEARCH = "https://www.google.com/search?udm=14&q="
 
 LOGO_LETTERS = (
     ("S", "#f2c14e"), ("e", "#e8c25a"), ("a", "#dec366"), ("r", "#d4c472"),
@@ -197,22 +197,6 @@ def apply_update(url: str) -> None:
     os._exit(0)
 
 
-BLOCK_NOTICE = (
-    "Google ne is window me 'unusual traffic' check dikhaya. "
-    "Neeche 'Chrome me kholo' dabao, ya thodi der baad phir try karo."
-)
-
-
-def _on_loaded(window) -> None:
-    """If Google shows its block page, go back home with a message."""
-    try:
-        url = window.get_current_url() or ""
-        if "/sorry/" in url or "unusual traffic" in url:
-            window.load_html(_home_html(notice=BLOCK_NOTICE))
-    except Exception:
-        pass
-
-
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 Edg/126.0.0.0"
@@ -242,7 +226,6 @@ def main() -> None:
         js_api=api,
     )
     api.window = window
-    window.events.loaded += _on_loaded
     webview.start(user_agent=USER_AGENT)
 
 
