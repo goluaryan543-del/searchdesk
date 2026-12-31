@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-__version__ = "2.0.9"
+__version__ = "2.0.10"
 
 GOOGLE_SEARCH = "https://www.google.com/search?udm=14&q="
 
@@ -214,56 +214,75 @@ CHROME_JS = r"""
     if (location.hostname === 'goluaryan543-del.github.io') return;
     window.__sdChrome = true;
     var H = 92;
-    var css = document.createElement('style');
-    css.textContent = [
-      '#sdc{position:fixed;left:0;right:0;top:0;height:' + H + 'px;z-index:2147483647;background:#eef1f8;font-family:"Google Sans","Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;gap:6px;padding:8px 10px;box-sizing:border-box;box-shadow:0 4px 14px rgba(40,50,90,.18)}',
-      '#sdc .row{display:flex;align-items:center;gap:8px}',
-      '#sdc .tab{display:flex;align-items:center;gap:8px;background:#fff;border-radius:14px;height:36px;padding:0 12px;width:200px;font-size:12px;font-weight:500;color:#1c2233}',
-      '#sdc .dot{width:16px;height:16px;border-radius:50%;background:conic-gradient(#ea4335,#fbbc05,#34a853,#4285f4,#ea4335)}',
-      '#sdc button{border:0;background:transparent;cursor:pointer;font:inherit;color:#5b6478}',
-      '#sdc .ic{width:34px;height:34px;border-radius:999px;display:grid;place-items:center;font-size:15px}',
-      '#sdc .ic:hover{background:rgba(28,34,51,.08);color:#1c2233}',
-      '#sdc .addr{flex:1;height:36px;border-radius:999px;background:rgba(255,255,255,.85);display:flex;align-items:center;padding:0 14px;font-size:13px;color:#5b6478;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}',
-      '#sdc .pill{height:36px;border-radius:999px;background:rgba(255,255,255,.7);padding:0 14px;font-size:12px;font-weight:500;color:#1c2233}',
-      '#sdc .sp{flex:1}'
-    ].join('');
-    (document.head || document.documentElement).appendChild(css);
-    document.documentElement.style.marginTop = H + 'px';
+    function el(tag, css, text) {
+      var e = document.createElement(tag);
+      if (css) e.style.cssText = css;
+      if (text != null) e.textContent = text;
+      return e;
+    }
+    var IC = 'width:34px;height:34px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:15px;color:#5b6478;background:transparent;border:0;cursor:pointer;padding:0;font-family:inherit';
+    var ROW = 'display:flex;align-items:center;gap:8px';
 
-    var bar = document.createElement('div');
+    var bar = el('div', 'position:fixed;left:0;right:0;top:0;height:' + H + 'px;z-index:2147483647;background:#eef1f8;font-family:"Google Sans","Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;gap:6px;padding:8px 10px;box-sizing:border-box;box-shadow:0 4px 14px rgba(40,50,90,.18)');
     bar.id = 'sdc';
-    bar.innerHTML =
-      '<div class="row">' +
-        '<div class="tab"><span class="dot"></span><span class="ttl">Google</span></div>' +
-        '<button class="ic" id="sdcNew" title="New tab">+</button>' +
-        '<div class="sp"></div>' +
-        '<button class="pill" id="sdcAi">\u2726 AI Chat</button>' +
-        '<button class="ic" id="sdcMin" title="Minimise">\u2013</button>' +
-        '<button class="ic" id="sdcMax" title="Full screen">\u25a1</button>' +
-        '<button class="ic" id="sdcClose" title="Close">\u2715</button>' +
-      '</div>' +
-      '<div class="row">' +
-        '<button class="ic" id="sdcBack" title="Back">\u2190</button>' +
-        '<button class="ic" id="sdcFwd" title="Forward">\u2192</button>' +
-        '<button class="ic" id="sdcRel" title="Reload">\u21bb</button>' +
-        '<div class="addr" id="sdcAddr"></div>' +
-      '</div>';
-    (document.body || document.documentElement).appendChild(bar);
 
-    var addr = document.getElementById('sdcAddr');
-    addr.textContent = location.href;
+    var row1 = el('div', ROW);
+    var tab = el('div', 'display:flex;align-items:center;gap:8px;background:#fff;border-radius:14px;height:36px;padding:0 12px;width:200px;font-size:12px;font-weight:500;color:#1c2233');
+    tab.appendChild(el('span', 'width:16px;height:16px;border-radius:50%;background:conic-gradient(#ea4335,#fbbc05,#34a853,#4285f4,#ea4335)'));
+    tab.appendChild(el('span', '', 'Google'));
+    row1.appendChild(tab);
+
+    var bNew = el('button', IC, '+');
+    bNew.title = 'New tab';
+    bNew.onclick = function () { location.href = 'https://goluaryan543-del.github.io/searchdesk/'; };
+    row1.appendChild(bNew);
+    row1.appendChild(el('div', 'flex:1'));
+
+    var bAi = el('button', 'height:36px;border-radius:999px;background:rgba(255,255,255,.7);padding:0 14px;font-size:12px;font-weight:500;color:#1c2233;border:0;cursor:pointer;font-family:inherit', '\u2726 AI Chat');
+    bAi.onclick = function () { location.href = 'https://chatgpt.com/'; };
+    row1.appendChild(bAi);
 
     function api(name) {
       return (window.pywebview && window.pywebview.api && window.pywebview.api[name]) ? window.pywebview.api : null;
     }
-    document.getElementById('sdcBack').onclick = function () { history.back(); };
-    document.getElementById('sdcFwd').onclick = function () { history.forward(); };
-    document.getElementById('sdcRel').onclick = function () { location.reload(); };
-    document.getElementById('sdcNew').onclick = function () { location.href = 'https://goluaryan543-del.github.io/searchdesk/'; };
-    document.getElementById('sdcAi').onclick = function () { location.href = 'https://chatgpt.com/'; };
-    document.getElementById('sdcMin').onclick = function () { var a = api('minimise'); if (a) a.minimise(); };
-    document.getElementById('sdcMax').onclick = function () { var a = api('maximise'); if (a) a.maximise(); };
-    document.getElementById('sdcClose').onclick = function () { var a = api('close'); if (a) a.close(); };
+    var bMin = el('button', IC, '\u2013');
+    bMin.title = 'Minimise';
+    bMin.onclick = function () { var a = api('minimise'); if (a) a.minimise(); };
+    row1.appendChild(bMin);
+
+    var bMax = el('button', IC, '\u25a1');
+    bMax.title = 'Full screen';
+    bMax.onclick = function () { var a = api('maximise'); if (a) a.maximise(); };
+    row1.appendChild(bMax);
+
+    var bClose = el('button', IC, '\u2715');
+    bClose.title = 'Close';
+    bClose.onclick = function () { var a = api('close'); if (a) a.close(); };
+    row1.appendChild(bClose);
+
+    var row2 = el('div', ROW);
+    var bBack = el('button', IC, '\u2190');
+    bBack.title = 'Back';
+    bBack.onclick = function () { history.back(); };
+    row2.appendChild(bBack);
+
+    var bFwd = el('button', IC, '\u2192');
+    bFwd.title = 'Forward';
+    bFwd.onclick = function () { history.forward(); };
+    row2.appendChild(bFwd);
+
+    var bRel = el('button', IC, '\u21bb');
+    bRel.title = 'Reload';
+    bRel.onclick = function () { location.reload(); };
+    row2.appendChild(bRel);
+
+    var addr = el('div', 'flex:1;height:36px;border-radius:999px;background:rgba(255,255,255,.85);display:flex;align-items:center;padding:0 14px;font-size:13px;color:#5b6478;overflow:hidden;white-space:nowrap;text-overflow:ellipsis', location.href);
+    row2.appendChild(addr);
+
+    bar.appendChild(row1);
+    bar.appendChild(row2);
+    (document.body || document.documentElement).appendChild(bar);
+    document.documentElement.style.marginTop = H + 'px';
   } catch (e) {}
 })();
 """
