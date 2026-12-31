@@ -538,20 +538,86 @@ body.results-mode .blob{display:none}
     ];
   }
 
-  function renderList(query){
-    var items = buildResults(query);
+  function renderList(query, liveItems){
+    var items = (liveItems && liveItems.length) ? liveItems : buildResults(query);
     resList.innerHTML = items.map(function(it, i){
       var color = GCOLORS[i % GCOLORS.length];
       var host = it.url.replace(/^https?:\/\//, '');
+      var site = it.site || host.split('/')[0];
       return '<div class="gres">' +
         '<div class="flex items-center gap-2 text-[12px] text-[#9aa0a6]">' +
-          '<span class="w-5 h-5 rounded-full grid place-items-center text-[10px] font-bold text-white" style="background:' + color + '">' + esc(it.site.charAt(0)) + '</span>' +
-          '<span>' + esc(it.site) + '</span><span class="text-[#5f6368]">' + esc(host) + '</span>' +
+          '<span class="w-5 h-5 rounded-full grid place-items-center text-[10px] font-bold text-white" style="background:' + color + '">' + esc(site.charAt(0).toUpperCase()) + '</span>' +
+          '<span>' + esc(site) + '</span><span class="text-[#5f6368]">' + esc(host) + '</span>' +
         '</div>' +
-        '<a class="block text-[20px] text-[#8ab4f8] mt-1 no-underline" target="_blank" rel="noopener" href="' + esc(it.url) + '">' + esc(it.title) + '</a>' +
-        '<p class="text-[14px] text-[#bdc1c6] mt-1 mb-0">' + esc(it.snippet) + '</p>' +
+        '<a class="block text-[20px] text-[#8ab4f8] mt-1 no-underline" href="' + esc(it.url) + '">' + esc(it.title) + '</a>' +
+        (it.snippet ? '<p class="text-[14px] text-[#bdc1c6] mt-1 mb-0">' + esc(it.snippet) + '</p>' : '') +
       '</div>';
     }).join('');
+  }
+
+  function hostOf(url){
+    try { return new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return ''; }
+  }
+
+  function parseGoogleMarkdown(text){
+    var out = [], seen = {};
+    var re = /\[([^\]]{4,140})\]\((https?:\/\/[^)\s]+)\)/g, m;
+    while ((m = re.exec(text)) && out.length < 12) {
+      var title = m[1].replace(/\s+/g, ' ').trim();
+      var url = m[2];
+      if (!/^https?:/.test(url)) continue;
+      if (/(^|\.)google\.|gstatic|googleusercontent|youtube\.com\/redirect/.test(hostOf(url))) continue;
+      if (seen[url]) continue;
+      seen[url] = 1;
+      out.push({title: title, url: url, site: hostOf(url), snippet: ''});
+    }
+    return out;
+  }
+
+  function parseGoogleHtml(html){
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    var out = [], seen = {};
+    doc.querySelectorAll('a[href]').forEach(function(a){
+      if (out.length >= 12) return;
+      var href = a.getAttribute('href') || '';
+      var url = '';
+      if (href.indexOf('/url?q=') === 0) url = decodeURIComponent(href.slice(7).split('&')[0]);
+      else if (/^https?:\/\//.test(href)) url = href;
+      if (!/^https?:\/\//.test(url)) return;
+      if (/(^|\.)google\.|gstatic|googleusercontent/.test(hostOf(url))) return;
+      var title = (a.textContent || '').replace(/\s+/g, ' ').trim();
+      if (title.length < 10) return;
+      if (seen[url]) return;
+      seen[url] = 1;
+      out.push({title: title, url: url, site: hostOf(url), snippet: ''});
+    });
+    return out;
+  }
+
+  var googleToken = 0;
+  function fetchGoogle(query){
+    var token = ++googleToken;
+    var q = encodeURIComponent(query);
+    var target = 'https://www.google.com/search?q=' + q + '&hl=en&num=10';
+    var tries = [
+      {url: 'https://r.jina.ai/' + target, type: 'text'},
+      {url: 'https://api.allorigins.win/raw?url=' + encodeURIComponent(target), type: 'text'},
+      {url: 'https://corsproxy.io/?' + encodeURIComponent(target), type: 'text'}
+    ];
+    function next(i){
+      if (i >= tries.length || token !== googleToken) return;
+      fetch(tries[i].url).then(function(r){
+        if (!r.ok) throw new Error('http ' + r.status);
+        return r.text();
+      }).then(function(text){
+        if (token !== googleToken) return;
+        var items = text.indexOf('Markdown Content') >= 0 ? parseGoogleMarkdown(text) : parseGoogleHtml(text);
+        if (!items.length) items = parseGoogleMarkdown(text);
+        if (items.length) renderList(query, items);
+        else next(i + 1);
+      }).catch(function(){ next(i + 1); });
+    }
+    next(0);
   }
 
   function renderNews(query){
@@ -564,7 +630,7 @@ body.results-mode .blob{display:none}
     ];
     gnews.innerHTML = cards.map(function(c, i){
       var color = GCOLORS[(i + 2) % GCOLORS.length];
-      return '<a class="gnews" href="https://news.google.com/search?q=' + encodeURIComponent(q) + '" target="_blank" rel="noopener">' +
+      return '<a class="gnews" href="https://news.google.com/search?q=' + encodeURIComponent(q) + '">' +
         '<span class="th" style="background:linear-gradient(135deg,' + color + ',#8ab4f8)"></span>' +
         '<div class="p-3"><p class="text-[11px] text-[#9aa0a6] m-0">' + esc(c.src) + ' · ' + esc(c.time) + '</p>' +
         '<p class="text-[14px] mt-1 mb-0">' + esc(c.title) + '</p></div></a>';
@@ -664,6 +730,7 @@ body.results-mode .blob{display:none}
     renderTab('all', q);
     renderNews(q);
     loadWiki(q);
+    fetchGoogle(q);
     window.scrollTo(0, 0);
   }
 
