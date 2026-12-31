@@ -116,6 +116,9 @@ body.results-mode .blob{display:none}
 .gthumb{height:110px;background:linear-gradient(135deg,#e8c25a,#b06cff)}
 .gnews{width:200px;border-radius:14px;background:#303134;overflow:hidden;flex:none;text-decoration:none;color:#e8eaed}
 .gnews .th{height:120px;display:block}
+
+body.app-mode #sitetabs,body.app-mode #sitetoolbar{display:none}
+body.app-mode{padding-top:0}
 </style>
 </head>
 <body>
@@ -126,7 +129,7 @@ body.results-mode .blob{display:none}
 <div class="relative flex flex-col min-h-screen p-2.5 gap-2">
 
 <!-- TAB STRIP -->
-<div class="flex flex-col gap-2">
+<div id="sitetabs" class="flex flex-col gap-2">
 <div class="flex items-center gap-1.5 h-10">
 <div id="tabgoogle" class="cursor-pointer bg-white/90 rounded-[14px] h-9 px-3 flex items-center gap-2 w-52 shadow-[0_4px_14px_-6px_rgba(40,50,90,.25)]"><span class="w-4 h-4 rounded-full bg-[conic-gradient(#ea4335,#fbbc05,#34a853,#4285f4,#ea4335)]"></span><span class="text-[12px] font-medium flex-1">Google</span><svg id="closetab" class="i !w-3.5 text-mute cursor-pointer" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"></path></svg></div>
 <button id="newtabbtn" type="button" title="New tab" class="w-8 h-8 rounded-full hover:bg-white/50 text-mute grid place-items-center cursor-pointer"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg></button>
@@ -136,7 +139,7 @@ body.results-mode .blob{display:none}
 <div class="flex items-center gap-0.5 pl-2 text-mute"><button id="winmin" type="button" title="Minimise" class="winbtn"><svg class="i !w-4" viewBox="0 0 24 24"><path d="M5 12h14"></path></svg></button><button id="winmax" type="button" title="Full screen" class="winbtn"><svg class="i !w-4" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"></rect></svg></button><button id="winclose" type="button" title="Close" class="winbtn close"><svg class="i !w-4" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div></div></div>
 
 <!-- TOOLBAR -->
-<div class="relative z-[70] glass rounded-[20px] h-14 flex items-center px-2.5 gap-1 text-mute">
+<div id="sitetoolbar" class="relative z-[70] glass rounded-[20px] h-14 flex items-center px-2.5 gap-1 text-mute">
 <button id="backbtn" type="button" title="Back" class="rb border-0 bg-transparent"><svg class="t" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></button>
 <button id="fwdbtn" type="button" title="Forward" class="rb opacity-40 border-0 bg-transparent"><svg class="t" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
 <button id="reloadbtn" type="button" title="Reload" class="rb border-0 bg-transparent"><svg class="t" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"></path></svg></button>
@@ -305,6 +308,7 @@ body.results-mode .blob{display:none}
 </div>
 
 <script>
+  if (location.search.indexOf('app=1') >= 0) document.body.classList.add('app-mode');
   // live clock, date and greeting
   function pad(n){return String(n).padStart(2,'0');}
   function tick(){

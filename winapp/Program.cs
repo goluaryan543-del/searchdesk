@@ -13,7 +13,7 @@ namespace SearchDesk
 {
     internal static class Program
     {
-        public const string Version = "3.0.1";
+        public const string Version = "3.0.2";
         public const string Repo = "goluaryan543-del/searchdesk";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/?app=1";
 
@@ -83,13 +83,25 @@ namespace SearchDesk
 
                 _content.CoreWebView2.NewWindowRequested += OnNewWindow;
                 _content.CoreWebView2.SourceChanged += (s, e) => SendUrl();
-                _content.CoreWebView2.NavigationCompleted += (s, e) => SendUrl();
+                _content.CoreWebView2.NavigationCompleted += OnContentNavigated;
                 _content.CoreWebView2.Navigate(Program.SiteUrl);
             }
             catch (Exception ex)
             {
                 MessageBox.Show("SearchDesk start error: " + ex.Message, "SearchDesk");
             }
+        }
+
+        private async void OnContentNavigated(object sender, CoreWebView2NavigationCompletedEventArgs e)
+        {
+            SendUrl();
+            try
+            {
+                // hide the site's own tab strip / toolbar: this window already has a header
+                await _content.CoreWebView2.ExecuteScriptAsync(
+                    "document.body && document.body.classList.add('app-mode')");
+            }
+            catch { }
         }
 
         private void OnNewWindow(object sender, CoreWebView2NewWindowRequestedEventArgs e)
