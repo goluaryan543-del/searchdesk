@@ -15,11 +15,12 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import urllib.parse
 import urllib.request
 import webbrowser
 
-__version__ = "2.0.10"
+__version__ = "2.0.11"
 
 GOOGLE_SEARCH = "https://www.google.com/search?udm=14&q="
 
@@ -281,8 +282,17 @@ CHROME_JS = r"""
 
     bar.appendChild(row1);
     bar.appendChild(row2);
-    (document.body || document.documentElement).appendChild(bar);
-    document.documentElement.style.marginTop = H + 'px';
+    (document.documentElement || document.body).appendChild(bar);
+    document.documentElement.style.setProperty('margin-top', H + 'px', 'important');
+    window.__sdBar = bar;
+    window.__sdH = H;
+    if (window.__sdWatch) clearInterval(window.__sdWatch);
+    window.__sdWatch = setInterval(function () {
+      if (!document.getElementById('sdc')) {
+        var b = window.__sdBar;
+        if (b) (document.documentElement || document.body).appendChild(b);
+      }
+    }, 1000);
   } catch (e) {}
 })();
 """
@@ -294,6 +304,21 @@ def _inject_chrome(window) -> None:
         window.evaluate_js(CHROME_JS)
     except Exception:
         pass
+
+
+def _chrome_watchdog(window) -> None:
+    """Every 2 s: if the page lost our header (navigation, rewrite), put it back."""
+    import time
+
+    time.sleep(3)
+    while True:
+        time.sleep(2)
+        try:
+            has = window.evaluate_js('!!window.__sdChrome')
+            if not has:
+                _inject_chrome(window)
+        except Exception:
+            pass
 
 
 class WindowApi:
@@ -346,6 +371,7 @@ def main() -> None:
     )
     api.window = window
     window.events.loaded += _inject_chrome
+    threading.Thread(target=_chrome_watchdog, args=(window,), daemon=True).start()
     webview.start(user_agent=USER_AGENT)
 
 
