@@ -1,4 +1,4 @@
-"""SearchDesk - a desktop search window; Search opens Google in your browser.
+"""SearchDesk - a desktop search window that opens Google in a WebView.
 
 Run it:        python app.py
 Build an .exe: build.bat   (see README.md)
@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-__version__ = "2.0.3"
+__version__ = "2.0.4"
 
 GOOGLE_SEARCH = "https://www.google.com/search?udm=14&q="
 
@@ -72,7 +72,7 @@ HOME_HTML = """<!doctype html>
   <p id="notice" class="notice">__NOTICE__</p>
   <button id="chrome" class="chrome" type="button">Chrome me kholo</button>
 </main>
-<footer>SearchDesk __VERSION__  ·  Google results aapke browser me khulte hain</footer>
+<footer>SearchDesk __VERSION__  ·  opens Google in this window</footer>
 <script>
   const form = document.getElementById('search-form');
   const box = document.getElementById('q');
@@ -114,16 +114,11 @@ class Api:
     window = None
 
     def search(self, query: str) -> None:
-        """Open the Google results in the default browser (Chrome/Edge).
-
-        Google pages inside the WebView2 window made the app hang
-        ("Not Responding") on some machines, so the search opens a real
-        browser tab instead.
-        """
+        """Load the Google results inside this window."""
         text = (query or "").strip()
         if not text:
             return
-        webbrowser.open(search_url(text))
+        self.window.load_url(search_url(text))
 
     def home(self) -> None:
         self.window.load_html(_home_html())

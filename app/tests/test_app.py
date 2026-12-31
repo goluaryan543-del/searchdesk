@@ -44,18 +44,12 @@ class ApiTests(unittest.TestCase):
         def load_html(self, html: str) -> None:
             self.html = html
 
-    def test_search_opens_google_in_the_browser(self) -> None:
-        opened: list[str] = []
-        original = app.webbrowser.open
-        app.webbrowser.open = lambda url: opened.append(url) or True
-        try:
-            api = app.Api()
-            api.window = self.FakeWindow()
-            api.search("python download")
-        finally:
-            app.webbrowser.open = original
+    def test_search_loads_the_google_page(self) -> None:
+        api = app.Api()
+        api.window = self.FakeWindow()
+        api.search("python download")
         self.assertEqual(
-            opened,
+            api.window.urls,
             ["https://www.google.com/search?udm=14&q=python+download"],
         )
 
