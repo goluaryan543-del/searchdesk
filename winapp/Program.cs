@@ -13,7 +13,7 @@ namespace SearchDesk
 {
     internal static class Program
     {
-        public const string Version = "3.0.0";
+        public const string Version = "3.0.1";
         public const string Repo = "goluaryan543-del/searchdesk";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/?app=1";
 
