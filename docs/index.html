@@ -101,6 +101,21 @@ body.results-mode .blob{display:none}
 
 .ctryrow{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:7px 8px;border:0;background:transparent;font:inherit;font-size:13px;color:#222;cursor:pointer;border-radius:10px}
 .ctryrow:hover{background:#f2f2f2}
+
+.gg{font-size:30px;font-weight:700;color:#4285f4;line-height:1}
+.gbar{display:flex;align-items:center;gap:10px;flex:1;max-width:640px;height:46px;border-radius:999px;background:#303134;padding:0 18px}
+.gq{flex:1;background:transparent;border:0;outline:0;color:#e8eaed;font-size:15px;font-family:inherit}
+.gi{width:20px;height:20px;stroke:#9aa0a6;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;cursor:pointer;flex:none}
+.gtabs{display:flex;gap:22px;border-bottom:1px solid #3c4043;padding-bottom:10px;font-size:13px;color:#9aa0a6;overflow-x:auto}
+.gtab{background:none;border:0;color:#9aa0a6;font:inherit;cursor:pointer;padding:0;white-space:nowrap}
+.gtab.active{color:#e8eaed;font-weight:600;border-bottom:3px solid #e8eaed;padding-bottom:9px;margin-bottom:-12px}
+.gimg{border-radius:14px;background:linear-gradient(135deg,#c4a6ff,#8fb0ff)}
+.gimg.big{width:320px;height:200px}
+.gimg.small{width:160px;height:94px}
+.gcard{background:#303134;border-radius:14px;overflow:hidden}
+.gthumb{height:110px;background:linear-gradient(135deg,#e8c25a,#b06cff)}
+.gnews{width:200px;border-radius:14px;background:#303134;overflow:hidden;flex:none;text-decoration:none;color:#e8eaed}
+.gnews .th{height:120px;display:block}
 </style>
 </head>
 <body>
@@ -182,95 +197,81 @@ body.results-mode .blob{display:none}
 <button type="button" id="addfav" class="rounded-[var(--r-tile)] w-[92px] h-[92px] flex flex-col items-center justify-center gap-2 border border-dashed border-ink/20 bg-white/25 text-mute cursor-pointer"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg><span class="text-[12px]">Add</span></button></div></div>
 <p id="googleline" style="display:none" class="mt-3 text-[13px] text-mute">Agar Google naya tab nahi khula, to <a id="googlelink" href="#" target="_blank" rel="noopener" class="text-[#1a0dab] underline">yahan click karo</a>.</p>
 
-<!-- SEARCH RESULTS -->
-<section id="resultsview" style="display:none" class="w-full max-w-[1180px] mx-auto mt-4">
+<!-- GOOGLE RESULTS -->
+<section id="resultsview" style="display:none;background:#202124;color:#e8eaed" class="w-full max-w-[1200px] mx-auto mt-3 rounded-[22px] p-6">
   <div class="flex items-center gap-4">
-    <form id="rsearchform" class="flex items-center gap-2 flex-1 max-w-[620px] h-12 rounded-full border border-[#d9d9d9] bg-white px-5" autocomplete="off">
-      <input id="rq" value="" class="flex-1 border-0 outline-0 text-[15px] bg-transparent text-[#222]">
-      <svg class="w-5 h-5 text-[#555]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6.5"></circle><path d="M16 16l4 4"></path></svg>
+    <span class="gg">G</span>
+    <form id="rsearchform" class="gbar" autocomplete="off">
+      <input id="rq" value="" class="gq">
+      <svg class="gi" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+      <svg class="gi" viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3z"></path><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>
+      <svg class="gi" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3"></path></svg>
     </form>
-    <div class="ml-auto flex items-center gap-4 text-[13px] text-[#333]">
-      <span class="hidden md:inline">Protection. Privacy. Peace of mind.</span>
-      <button type="button" class="text-[18px] leading-none border-0 bg-transparent cursor-pointer">&#9776;</button>
+    <div class="ml-auto flex items-center gap-4 text-[#9aa0a6]">
+      <svg class="gi" viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"></circle><circle cx="6" cy="12" r="2.5"></circle><circle cx="18" cy="19" r="2.5"></circle><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"></path></svg>
+      <svg class="gi" viewBox="0 0 24 24"><circle cx="6" cy="6" r="1.4"></circle><circle cx="12" cy="6" r="1.4"></circle><circle cx="18" cy="6" r="1.4"></circle><circle cx="6" cy="12" r="1.4"></circle><circle cx="12" cy="12" r="1.4"></circle><circle cx="18" cy="12" r="1.4"></circle><circle cx="6" cy="18" r="1.4"></circle><circle cx="12" cy="18" r="1.4"></circle><circle cx="18" cy="18" r="1.4"></circle></svg>
+      <span class="w-8 h-8 rounded-full bg-[#8ab4f8] grid place-items-center text-[#202124] text-[12px] font-bold">G</span>
     </div>
   </div>
 
-  <div class="flex items-center gap-6 mt-4 border-b border-[#e6e6e6]">
-    <div class="flex items-center gap-6 pb-2">
-      <button type="button" class="ddgtab active" data-tab="all">All</button>
-      <button type="button" class="ddgtab" data-tab="images">Images</button>
-      <button type="button" class="ddgtab" data-tab="news">News</button>
-      <button type="button" class="ddgtab" data-tab="videos">Videos</button>
-      <button type="button" class="ddgtab" data-tab="maps">Maps</button>
-    </div>
-    <div class="ml-auto flex items-center gap-2 pb-2">
-      <span class="ddgpill active">Search Assist</span>
-      <span class="ddgpill">Ask Duck.ai</span>
-      <button type="button" class="w-8 h-8 rounded-full border-0 bg-transparent text-[16px] text-[#555] cursor-pointer">&#9881;</button>
-    </div>
+  <div class="gtabs mt-4">
+    <button type="button" class="gtab" data-tab="ai">AI Mode</button>
+    <button type="button" class="gtab active" data-tab="all">All</button>
+    <button type="button" class="gtab" data-tab="images">Images</button>
+    <button type="button" class="gtab" data-tab="news">News</button>
+    <button type="button" class="gtab" data-tab="videos">Videos</button>
+    <button type="button" class="gtab" data-tab="short">Short videos</button>
+    <button type="button" class="gtab" data-tab="shopping">Shopping</button>
+    <button type="button" class="gtab" data-tab="more">More &#9662;</button>
+    <button type="button" class="gtab" data-tab="tools">Tools &#9662;</button>
   </div>
 
-  <div class="flex items-center gap-5 mt-3 text-[13px] text-[#333]">
-    <span class="text-[#2a8f4b] font-medium">&#10003; Private &#9662;</span>
-    <span class="w-9 h-5 rounded-full bg-[#e6e6e6] relative inline-block"><span class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow"></span></span>
-    <span class="relative inline-block">
-      <button id="countrypick" type="button" class="border-0 bg-transparent cursor-pointer text-[13px] text-[#333] p-0">India (en) &#9662;</button>
-      <div id="countrypop" style="display:none" class="absolute left-0 top-7 w-[290px] bg-white border border-[#e3e3e3] rounded-[14px] shadow-[0_14px_36px_-14px_rgba(40,50,90,.35)] p-3 z-50 text-left">
-        <div class="flex items-center gap-2 border border-[#dcdcdc] rounded-full h-9 px-3">
-          <svg class="w-4 h-4 text-[#555]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6.5"></circle><path d="M16 16l4 4"></path></svg>
-          <input id="countrysearch" placeholder="Search" class="flex-1 border-0 outline-0 text-[13px] bg-transparent">
-        </div>
-        <div class="flex items-center justify-between mt-2 text-[12px] text-[#555]"><span>Recent:</span><button id="countryclear" type="button" class="border-0 bg-transparent text-[12px] text-[#1a3fae] cursor-pointer">Clear All</button></div>
-        <div id="countrylist" class="mt-1 max-h-[260px] overflow-y-auto flex flex-col"></div>
+  <div id="gkp" class="mt-6">
+    <h2 id="gktitle" class="text-[30px] font-normal m-0"></h2>
+    <p id="gksub" class="text-[13px] text-[#9aa0a6] m-0 mt-1"></p>
+
+    <div class="flex gap-3 mt-4 flex-wrap">
+      <div class="gimg big"></div>
+      <div class="flex flex-col gap-3">
+        <div class="gimg small"></div>
+        <div class="gimg small"></div>
       </div>
-    </span>
-    <span>Safe search: moderate &#9662;</span>
-    <span>Any time &#9662;</span>
-  </div>
-
-  <div id="resgrid" class="grid gap-8 mt-5" style="grid-template-columns:minmax(0,1fr) 380px">
-    <div class="flex flex-col">
-      <div id="aibox" class="rounded-[16px] bg-[#f0f6ff] p-5">
-        <div class="flex items-center gap-2 text-[#555] text-[15px]">
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"></path></svg>
-          Search Assist
-          <span class="ml-auto flex items-center gap-4 text-[#888] text-[15px]">&#10697; &#8599; &#9432; &#9881;</span>
-        </div>
-        <p id="aitext" class="mt-3 mb-0 text-[18px] leading-[1.5] text-[#1c2233]"></p>
-        <div id="aisources" class="flex items-center gap-2 mt-3 flex-wrap"></div>
-        <div class="flex items-center gap-3 mt-4">
-          <span class="flex-1 h-px bg-[#dbe7f7]"></span>
-          <button id="aimore" type="button" class="h-11 px-8 rounded-full bg-white border border-[#dbe7f7] text-[15px] font-medium cursor-pointer">More &#9662;</button>
-          <span class="w-11 h-11 rounded-full bg-white border border-[#dbe7f7] grid place-items-center"><svg class="w-5 h-5 text-[#222]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M20 12c0 4-3.6 7-8 7-1 0-2-.1-2.9-.4L4 20l1.4-3.6C4.5 15 4 13.6 4 12c0-4 3.6-7 8-7s8 3 8 7z"/></svg></span>
-          <span class="flex-1 h-px bg-[#dbe7f7]"></span>
+      <div class="gcard w-[250px]">
+        <div class="gthumb"></div>
+        <div class="p-3">
+          <p class="text-[12px] text-[#9aa0a6] m-0">Facebook</p>
+          <p id="gkfbtxt" class="text-[14px] mt-1 mb-0"></p>
+          <p class="text-[12px] text-[#9aa0a6] mt-2 mb-0">7 hours ago</p>
         </div>
       </div>
-      <div id="aifoot" class="flex items-center justify-between gap-4 text-[12.5px] text-[#666] mt-2">
-        <span>Auto-generated based on listed sources. May contain inaccuracies.</span>
-        <span>Was this helpful? <svg class="w-4 h-4 inline-block align-[-3px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 11v8H4v-8zM7 11l4-7a2 2 0 0 1 3 2l-1 5h5a2 2 0 0 1 2 2.3l-1 5A2 2 0 0 1 17 20H7"/></svg> <svg class="w-4 h-4 inline-block align-[-3px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M17 13V5h3v8zM17 13l-4 7a2 2 0 0 1-3-2l1-5H6a2 2 0 0 1-2-2.3l1-5A2 2 0 0 1 7 4h10"/></svg></span>
+      <div class="gcard w-[150px] p-3">
+        <p class="text-[12px] text-[#9aa0a6] m-0">Age</p>
+        <p id="gkage" class="text-[20px] m-0 mt-1">&#8212;</p>
+        <p id="gkborn" class="text-[12px] text-[#9aa0a6] m-0 mt-1"></p>
       </div>
-
-      <div id="newsrow" class="mt-7"></div>
-
-      <p id="resstatus" class="mt-6 mb-1 text-[13px] text-[#555]"></p>
-      <div id="reslist" class="flex flex-col gap-4 mt-2"></div>
-
-      <div id="paa" class="mt-5"></div>
-
-      <form id="aifollow" class="mt-5 flex items-center gap-2 h-12 rounded-[14px] border border-[#d9d9d9] px-4" autocomplete="off">
-        <input id="aifollowq" placeholder="Ask a follow-up with Duck.ai" class="flex-1 border-0 outline-0 text-[14px] bg-transparent">
-        <button type="submit" class="w-9 h-9 rounded-full bg-[#3b6cf6] text-white border-0 cursor-pointer">&#8594;</button>
-      </form>
-
-      <div id="pager" class="mt-5 flex items-center justify-center gap-1.5"></div>
-      <div id="filters" class="hidden"></div>
+      <div class="gcard w-[170px] p-3">
+        <p class="text-[12px] text-[#9aa0a6] m-0">Spouse</p>
+        <p id="gkspouse" class="text-[18px] m-0 mt-1">&#8212;</p>
+      </div>
     </div>
 
-    <aside id="resaside" class="flex flex-col gap-4">
-      <div id="respanel"></div>
-      <div id="related"></div>
-    </aside>
+    <div class="flex gap-6 mt-6 flex-wrap">
+      <div class="flex-1 min-w-[420px]">
+        <div class="flex items-center gap-3">
+          <h3 class="text-[20px] font-normal m-0">Top stories</h3>
+          <button type="button" class="rounded-full bg-[#303134] px-3 py-1 text-[12px] text-[#e8eaed] border-0 cursor-pointer">+ Customise</button>
+        </div>
+        <div id="gnews" class="flex gap-3 mt-3 flex-wrap"></div>
+      </div>
+      <div class="w-[340px]">
+        <h3 class="text-[20px] font-normal m-0">About</h3>
+        <p id="gabout" class="text-[14px] leading-[1.5] mt-2 mb-0"></p>
+        <p id="gborn2" class="text-[12px] text-[#9aa0a6] mt-2 mb-0"></p>
+      </div>
+    </div>
   </div>
+
+  <div id="reslist" class="flex flex-col gap-5 mt-8"></div>
 </section>
 
 </div></div></div>
@@ -473,27 +474,6 @@ body.results-mode .blob{display:none}
   function doSearch(query){
     var q = (query || '').trim();
     if (!q) return;
-    if (searchMode === 'google') {
-      // Google refuses to load inside a frame, so open its results in a new tab
-      var url = 'https://www.google.com/search?q=' + encodeURIComponent(q);
-      var opened = null;
-      try { opened = window.open(url, '_blank'); } catch (e) { opened = null; }
-      if (!opened) {
-        var a = document.createElement('a');
-        a.href = url;
-        a.target = '_blank';
-        a.rel = 'noopener';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-      }
-      var line = document.getElementById('googleline');
-      var link = document.getElementById('googlelink');
-      if (link) link.href = url;
-      if (line) line.style.display = 'block';
-      toast('Google results naye tab me khule');
-      return;
-    }
     showResults(q);
   }
   on('searchpill', function(){ setSearchMode('demo'); box.focus(); });
@@ -503,431 +483,213 @@ body.results-mode .blob{display:none}
 
   // ---- bottom cards ----
 
-  // ---- search results page (inside this window) ----
+  // ---- Google-style results page (inside this window) ----
   var resultsView = document.getElementById('resultsview');
   var resList = document.getElementById('reslist');
-  var resStatus = document.getElementById('resstatus');
-  var relatedEl = document.getElementById('related');
-  var panelEl = document.getElementById('respanel');
   var glogo = document.getElementById('glogo');
   var modepills = document.getElementById('modepills');
   var chiprow = document.getElementById('chiprow');
   var favrow = document.getElementById('favrow');
   var topcards = document.getElementById('topcards');
-  var paaEl = document.getElementById('paa');
-  var pagerEl = document.getElementById('pager');
-  var aiText = document.getElementById('aitext');
-  var aiSources = document.getElementById('aisources');
-  var aiMore = document.getElementById('aimore');
-  var aiFollow = document.getElementById('aifollow');
-  var aiFollowQ = document.getElementById('aifollowq');
-  var newsRow = document.getElementById('newsrow');
   var rqInput = document.getElementById('rq');
   var rSearchForm = document.getElementById('rsearchform');
+  var gkpanel = document.getElementById('gkp');
+  var gktitle = document.getElementById('gktitle');
+  var gksub = document.getElementById('gksub');
+  var gabout = document.getElementById('gabout');
+  var gkage = document.getElementById('gkage');
+  var gkborn = document.getElementById('gkborn');
+  var gkspouse = document.getElementById('gkspouse');
+  var gborn2 = document.getElementById('gborn2');
+  var gnews = document.getElementById('gnews');
+  var gkfbtxt = document.getElementById('gkfbtxt');
   var activeTab = 'all';
   var lastQuery = '';
-  var curPage = 1;
-  var summaryData = null;
-  var wikiFacts = null;
-  var aiToken = 0;
+  var wikiToken = 0;
+  var GCOLORS = ['#4285f4', '#ea4335', '#fbbc05', '#34a853', '#8e44ad', '#0aa2c0', '#e8710a'];
 
-  function esc(text){
-    return String(text).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; });
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
   }
-  function slug(text){
-    return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'search';
-  }
-  function hash(text){
-    var h = 0;
-    for (var i = 0; i < text.length; i++) { h = (h * 31 + text.charCodeAt(i)) % 100000; }
-    return h;
-  }
-  function hl(text, query){
-    return esc(text);
-  }
-  var FAV_COLORS = ['#4285f4', '#ea4335', '#fbbc05', '#34a853', '#8e44ad', '#0aa2c0', '#e8710a'];
+  function slug(s){ return String(s || '').trim().toLowerCase().replace(/\s+/g, '-'); }
+  function hash(s){ var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); }
 
-  function demoResults(query){
-    var s = slug(query);
-    var enc = encodeURIComponent(query);
-    var w = encodeURIComponent(query.replace(/ /g, '_'));
+  function buildResults(query){
+    var q = query.trim();
+    var enc = encodeURIComponent(q);
+    var sl = slug(q);
     return [
-      {site: 'Wikipedia', title: query + ' - Wikipedia', url: 'https://en.wikipedia.org/wiki/' + w, snippet: query + ' — overview, history, features aur references.', age: '2 days ago'},
-      {site: 'Official site', title: query + ' - Official website', url: 'https://www.' + s + '.com/', snippet: 'Official page for ' + query + ' — download, docs, pricing aur contact details.', age: '1 week ago'},
-      {site: 'Google News', title: query + ' - latest news', url: 'https://news.google.com/search?q=' + enc, snippet: 'Latest news and updates about ' + query + ' from around the world.', age: '3 hours ago'},
-      {site: 'YouTube', title: query + ' - videos', url: 'https://www.youtube.com/results?search_query=' + enc, snippet: 'Videos, tutorials, reviews aur explainers on ' + query + '.', age: '1 day ago'},
-      {site: 'GeeksforGeeks', title: query + ' - GeeksforGeeks', url: 'https://www.geeksforgeeks.org/?s=' + encodeURIComponent(s), snippet: 'Articles, examples aur step-by-step guide on ' + query + ' with code.', age: '5 days ago'},
-      {site: 'Reddit', title: query + ' - Reddit', url: 'https://www.reddit.com/search/?q=' + enc, snippet: 'Discussions aur community answers about ' + query + ' from real people.', age: '1 month ago'},
-      {site: 'Stack Overflow', title: query + ' - Stack Overflow', url: 'https://stackoverflow.com/search?q=' + enc, snippet: 'Questions aur answers on ' + query + ' from developers.', age: '2 weeks ago'}
+      {site:'Wikipedia', url:'https://en.wikipedia.org/wiki/' + sl, title:q + ' - Wikipedia',
+       snippet:q + ' — overview, history, features aur references.'},
+      {site:'Google News', url:'https://news.google.com/search?q=' + enc, title:q + ' - latest news',
+       snippet:'Latest news and updates about ' + q + ' from around the world.'},
+      {site:'YouTube', url:'https://www.youtube.com/results?search_query=' + enc, title:q + ' - videos',
+       snippet:'Videos, tutorials, reviews aur explainers on ' + q + '.'},
+      {site:'Reddit', url:'https://www.reddit.com/search/?q=' + enc, title:q + ' - Reddit',
+       snippet:'Discussions aur community answers about ' + q + ' from real people.'},
+      {site:'GeeksforGeeks', url:'https://www.geeksforgeeks.org/?s=' + sl, title:q + ' - GeeksforGeeks',
+       snippet:'Articles, examples aur step-by-step guide on ' + q + ' with code.'},
+      {site:'Stack Overflow', url:'https://stackoverflow.com/search?q=' + enc, title:q + ' - Stack Overflow',
+       snippet:'Questions aur answers on ' + q + ' from developers.'},
+      {site:'Google', url:'https://www.google.com/search?q=' + enc, title:q + ' - Google Search',
+       snippet:'Google par ' + q + ' ke saare results dekho.'}
     ];
   }
 
-  function renderAll(items, query){
-    resList.className = 'flex flex-col gap-4';
-    resList.innerHTML = items.map(function(item, i){
-      var url = item.url.replace(/^https?:\/\//, '');
-      return '<div class="pb-3 border-b border-[#eee]">' +
-        '<div class="text-[12.5px] text-[#333]">' + esc(item.site) + ' <span class="text-[#777]">· ' + esc(url) + '</span></div>' +
-        '<a class="block text-[19px] text-[#1a0dab] mt-1" target="_blank" rel="noopener" href="' + esc(item.url) + '">' + hl(item.title, query) + '</a>' +
-        '<p class="text-[14px] text-[#444] mt-1 mb-0">' + hl(item.snippet, query) + '</p></div>';
-    }).join('');
-  }
-
-  function renderImages(query){
-    resList.className = 'grid grid-cols-4 gap-3';
-    var tiles = '';
-    for (var i = 0; i < 8; i++) {
-      var c1 = FAV_COLORS[i % FAV_COLORS.length];
-      var c2 = FAV_COLORS[(i + 3) % FAV_COLORS.length];
-      tiles += '<div class="rounded-[14px] overflow-hidden border border-[#e8e8e8] bg-white">' +
-        '<div class="thumb" style="border-radius:0;background:linear-gradient(135deg,' + c1 + 'cc,' + c2 + 'cc)">' + esc(query) + '</div>' +
-        '<div class="text-[11px] text-[#666] p-2">' + esc(query) + ' · image ' + (i + 1) + '</div></div>';
-    }
-    resList.innerHTML = tiles;
-  }
-
-  function renderVideos(query){
-    resList.className = 'flex flex-col gap-3';
-    var items = demoResults(query).slice(0, 4);
-    resList.innerHTML = items.map(function(item, i){
-      var c1 = FAV_COLORS[i % FAV_COLORS.length];
-      var c2 = FAV_COLORS[(i + 2) % FAV_COLORS.length];
-      return '<article class="flex gap-3 items-center border-b border-[#eee] pb-3">' +
-        '<div class="rounded-[12px] w-[190px] h-[110px] shrink-0 flex items-end p-2 text-white text-[11px] font-semibold" style="background:linear-gradient(135deg,' + c1 + 'cc,' + c2 + 'cc)">' + (2 + i) + ':' + (10 + i * 7) + '</div>' +
-        '<div><a class="text-[17px] text-[#1a0dab]" target="_blank" rel="noopener" href="' + esc(item.url) + '">' + esc(item.title) + '</a>' +
-        '<div class="text-[12px] text-[#777] mt-1">' + esc(item.site) + '</div>' +
-        '<p class="text-[13px] text-[#444] mt-1 mb-0">' + esc(item.snippet) + '</p></div></article>';
+  function renderList(query){
+    var items = buildResults(query);
+    resList.innerHTML = items.map(function(it, i){
+      var color = GCOLORS[i % GCOLORS.length];
+      var host = it.url.replace(/^https?:\/\//, '');
+      return '<div class="gres">' +
+        '<div class="flex items-center gap-2 text-[12px] text-[#9aa0a6]">' +
+          '<span class="w-5 h-5 rounded-full grid place-items-center text-[10px] font-bold text-white" style="background:' + color + '">' + esc(it.site.charAt(0)) + '</span>' +
+          '<span>' + esc(it.site) + '</span><span class="text-[#5f6368]">' + esc(host) + '</span>' +
+        '</div>' +
+        '<a class="block text-[20px] text-[#8ab4f8] mt-1 no-underline" target="_blank" rel="noopener" href="' + esc(it.url) + '">' + esc(it.title) + '</a>' +
+        '<p class="text-[14px] text-[#bdc1c6] mt-1 mb-0">' + esc(it.snippet) + '</p>' +
+      '</div>';
     }).join('');
   }
 
   function renderNews(query){
-    resList.className = 'flex flex-col gap-3';
-    var items = demoResults(query).slice(0, 5);
-    resList.innerHTML = items.map(function(item){
-      return '<article class="border-b border-[#eee] pb-3">' +
-        '<div class="text-[11px] text-[#777] mb-1">' + esc(item.site) + ' · ' + esc(item.age) + '</div>' +
-        '<a class="text-[17px] text-[#1a0dab]" target="_blank" rel="noopener" href="' + esc(item.url) + '">' + esc(item.title) + '</a>' +
-        '<p class="text-[13px] text-[#444] mt-1 mb-0">' + esc(item.snippet) + '</p></article>';
+    var q = query.trim();
+    var cards = [
+      {src:'The Hindu', time:'8 hours ago', title:q + ' — top headlines today'},
+      {src:'NDTV', time:'5 hours ago', title:'All you need to know about ' + q},
+      {src:'BBC News', time:'1 day ago', title:q + ': latest updates and analysis'},
+      {src:'Reuters', time:'2 hours ago', title:'What is happening with ' + q + ' right now'}
+    ];
+    gnews.innerHTML = cards.map(function(c, i){
+      var color = GCOLORS[(i + 2) % GCOLORS.length];
+      return '<a class="gnews" href="https://news.google.com/search?q=' + encodeURIComponent(q) + '" target="_blank" rel="noopener">' +
+        '<span class="th" style="background:linear-gradient(135deg,' + color + ',#8ab4f8)"></span>' +
+        '<div class="p-3"><p class="text-[11px] text-[#9aa0a6] m-0">' + esc(c.src) + ' · ' + esc(c.time) + '</p>' +
+        '<p class="text-[14px] mt-1 mb-0">' + esc(c.title) + '</p></div></a>';
     }).join('');
   }
 
-  function renderMaps(query){
-    resList.className = 'flex flex-col gap-3';
-    resList.innerHTML = '<div class="rounded-[18px] border border-[#e8e8e8] overflow-hidden">' +
-      '<div class="h-[240px] flex items-center justify-center text-white text-[14px] font-semibold" style="background:linear-gradient(135deg,#8fb0ffcc,#8fe3d6cc)">' + esc(query) + ' — map (demo)</div>' +
-      '<p class="text-[13px] text-[#444] p-3 m-0">Yeh maps ka demo view hai.</p></div>';
-  }
-
-  function renderNewsRow(query){
-    var items = demoResults(query).slice(0, 4);
-    newsRow.innerHTML = '<div class="flex items-center gap-2 mb-3 text-[19px] font-medium"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="M17 9h3v8a2 2 0 0 1-2 2H5"/><path d="M7 9h6M7 12h6M7 15h4"/></svg> News for ' + esc(query) + '</div>' +
-      '<div class="flex gap-4 overflow-x-auto pb-2">' + items.map(function(item, i){
-        var c1 = FAV_COLORS[i % FAV_COLORS.length];
-        var c2 = FAV_COLORS[(i + 2) % FAV_COLORS.length];
-        return '<a class="ddgnews" href="' + esc(item.url) + '" target="_blank" rel="noopener">' +
-          '<div class="ph" style="background:linear-gradient(135deg,' + c1 + 'cc,' + c2 + 'cc)"></div>' +
-          '<div class="p-3"><div class="tt">' + esc(item.title) + '</div>' +
-          '<div class="text-[12px] text-[#666] mt-2">' + esc(item.age) + '</div>' +
-          '<div class="text-[12px] text-[#333] mt-1 font-medium">' + esc(item.site) + '</div></div></a>';
-      }).join('') + '</div>';
-  }
-
-  function renderRelated(query){
-    var list = [query, query + ' news', query + ' wiki', query + ' video', query + ' download', query + ' meaning', query + ' age'];
-    relatedEl.innerHTML = '<p class="text-[20px] font-normal m-0 mb-2">Searches related to ' + esc(query) + '</p>' +
-      '<div class="flex flex-col gap-2">' + list.map(function(t){
-        return '<button type="button" class="ddgrel" data-q="' + esc(t) + '">' +
-          '<svg class="w-4 h-4 text-[#555]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6.5"></circle><path d="M16 16l4 4"></path></svg>' + esc(t) + '</button>';
-      }).join('') + '</div>';
-    relatedEl.querySelectorAll('.ddgrel').forEach(function(chip){
-      chip.addEventListener('click', function(){ showResults(chip.dataset.q); });
-    });
-  }
-
-  function renderPanel(query){
-    var d = summaryData;
-    var img = d && d.thumbnail && d.thumbnail.source ? d.thumbnail.source : '';
-    var desc = d && d.description ? d.description : 'demo result';
-    var about = d && d.extract ? d.extract : (query + ' — summary yahan asli data ke saath aayega. Abhi yeh demo panel hai.');
-    var facts = (wikiFacts && wikiFacts.length) ? wikiFacts : [['Source', d ? 'Wikipedia' : 'SearchDesk demo'], ['Updated', 'Aaj']];
-    panelEl.innerHTML =
-      '<h3 class="text-[26px] font-normal m-0">' + esc(d && d.title ? d.title : query) + '</h3>' +
-      '<p class="text-[14px] text-[#666] m-0 mt-0.5">' + esc(desc) + '</p>' +
-      '<div class="rounded-[20px] bg-[#f7f7f7] p-5 mt-3">' +
-        '<div class="flex gap-4">' +
-          '<div class="flex-1"><p class="text-[20px] font-medium m-0">About</p>' +
-          '<p class="text-[14.5px] leading-[1.55] mt-2 mb-0">' + esc(about) + '</p></div>' +
-          (img ? '<img src="' + esc(img) + '" alt="" class="w-[140px] h-[150px] object-cover rounded-[16px] shrink-0">' : '') +
-        '</div>' +
-        '<div class="ddgfacts mt-4">' + facts.map(function(f){ return '<div class="font-medium">' + esc(f[0]) + '</div><div>' + esc(f[1]) + '</div>'; }).join('') + '</div>' +
-      '</div>' +
-      '<div class="rounded-[20px] bg-[#f7f7f7] p-5 mt-3">' +
-        '<p class="text-[20px] font-medium m-0">Quick Links</p>' +
-        '<div class="flex gap-4 mt-3">' +
-          '<a href="https://en.wikipedia.org/wiki/' + encodeURIComponent(query.replace(/ /g, '_')) + '" target="_blank" rel="noopener" class="no-underline text-[#333] text-[12px] text-center"><span class="block w-10 h-10 rounded-[10px] bg-white border border-[#ddd] grid place-items-center text-[16px] font-serif mx-auto">W</span>Wikipedia</a>' +
-          '<a href="https://www.google.com/search?q=' + encodeURIComponent(query) + '" target="_blank" rel="noopener" class="no-underline text-[#333] text-[12px] text-center"><span class="block w-10 h-10 rounded-[10px] bg-white border border-[#ddd] grid place-items-center text-[16px] font-bold text-[#4285f4] mx-auto">G</span>Google</a>' +
-        '</div>' +
-      '</div>' +
-      '<p class="text-[12px] text-[#666] mt-2">Source: ' + (d ? 'Wikipedia' : 'SearchDesk demo') + ' · Was this helpful? <svg class="w-4 h-4 inline-block align-[-3px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 11v8H4v-8zM7 11l4-7a2 2 0 0 1 3 2l-1 5h5a2 2 0 0 1 2 2.3l-1 5A2 2 0 0 1 17 20H7"/></svg> <svg class="w-4 h-4 inline-block align-[-3px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M17 13V5h3v8zM17 13l-4 7a2 2 0 0 1-3-2l1-5H6a2 2 0 0 1-2-2.3l1-5A2 2 0 0 1 7 4h10"/></svg></p>';
-  }
-
-  function renderPaa(query){
-    var items = [
-      {q: 'What are ' + query + ' roles?', a: query + ' ek demo topic hai — asli jawab data ke saath yahan aayega.'},
-      {q: 'How has ' + query + ' career evolved over time?', a: 'Yeh demo answer hai. Asli search me yahan summary dikhegi.'},
-      {q: 'What is ' + query + ' influence?', a: 'Latest updates yahan dikhenge (demo).'}
-    ];
-    paaEl.innerHTML = '<p class="text-[20px] font-normal m-0 mb-1">Explore More</p>' +
-      items.map(function(it){
-        return '<details class="border-b border-[#eee]"><summary class="ddgexp">' + esc(it.q) + '</summary>' +
-               '<p class="text-[14px] text-[#444] mt-1 mb-3">' + esc(it.a) + '</p></details>';
-      }).join('');
-  }
-
-  function renderPager(){
-    var html = '';
-    [1, 2, 3].forEach(function(n){
-      html += '<button type="button" class="pagebtn' + (n === curPage ? ' cur' : '') + '" data-p="' + n + '">' + n + '</button>';
-    });
-    html += '<span class="text-[#777] text-[13px] px-1">…</span>' +
-            '<button type="button" class="pagebtn" data-p="' + (curPage + 1) + '">Next ›</button>';
-    pagerEl.innerHTML = html;
-    pagerEl.querySelectorAll('.pagebtn').forEach(function(b){
-      b.addEventListener('click', function(){
-        curPage = Number(b.dataset.p);
-        renderPager();
-        toast('Page ' + curPage + ' (demo)');
-        window.scrollTo({top: 0, behavior: 'smooth'});
-      });
-    });
-  }
-
-  function loadWikidata(summary, token){
-    if (!summary || !summary.wikibase_item) return;
-    var qid = summary.wikibase_item;
-    fetch('https://www.wikidata.org/w/api.php?action=wbgetentities&ids=' + qid + '&props=claims&format=json&origin=*')
+  function loadWikidata(qid, token){
+    fetch('https://www.wikidata.org/wiki/Special:EntityData/' + qid + '.json')
       .then(function(r){ return r.json(); })
-      .then(function(data){
-        var ent = data && data.entities && data.entities[qid];
+      .then(function(d){
+        if (token !== wikiToken) return;
+        var ent = d.entities && d.entities[qid];
         if (!ent || !ent.claims) return;
         var claims = ent.claims;
-        function idsOf(prop){
-          return (claims[prop] || []).map(function(c){
-            var v = c.mainsnak && c.mainsnak.datavalue && c.mainsnak.datavalue.value;
-            return v && v.id ? v.id : null;
-          }).filter(Boolean);
+        function first(prop){
+          var c = claims[prop] && claims[prop][0];
+          return c && c.mainsnak && c.mainsnak.datavalue ? c.mainsnak.datavalue.value : null;
         }
-        var born = '';
-        var c569 = (claims.P569 || [])[0];
-        if (c569 && c569.mainsnak && c569.mainsnak.datavalue && c569.mainsnak.datavalue.value) {
-          var t = String(c569.mainsnak.datavalue.value.time || '');
-          var m = t.match(/^\+?(\d{4})-(\d{2})-(\d{2})/);
+        var born = first('P569');
+        if (born && born.time) {
+          var m = String(born.time).match(/([+-])(\d{4})-(\d{2})-(\d{2})/);
           if (m) {
-            var d = new Date(m[1] + '-' + m[2] + '-' + m[3]);
-            born = d.toLocaleDateString('en-US', {month: 'long', day: 'numeric', year: 'numeric'});
+            var y = parseInt(m[2], 10), mo = parseInt(m[3], 10), da = parseInt(m[4], 10);
+            var now = new Date();
+            var age = now.getFullYear() - y - ((now.getMonth() + 1 < mo || (now.getMonth() + 1 === mo && now.getDate() < da)) ? 1 : 0);
+            var months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+            var nice = da + ' ' + months[mo - 1] + ' ' + y;
+            gkage.textContent = age + ' years';
+            gkborn.textContent = nice;
+            gborn2.textContent = 'Born ' + nice + ' (age ' + age + ' years)';
           }
         }
-        var occ = idsOf('P106'), party = idsOf('P102'), spouse = idsOf('P26');
-        var kids = (claims.P40 || []).length;
-        var need = occ.concat(party, spouse).slice(0, 10);
-        if (!need.length) return;
-        return fetch('https://www.wikidata.org/w/api.php?action=wbgetentities&ids=' + need.join('|') + '&props=labels&languages=en&format=json&origin=*')
-          .then(function(r){ return r.json(); })
-          .then(function(d2){
-            var labels = {};
-            Object.keys(d2.entities || {}).forEach(function(k){
-              var e = d2.entities[k];
-              labels[k] = e && e.labels && e.labels.en ? e.labels.en.value : '';
-            });
-            function names(list){ return list.map(function(id){ return labels[id] || ''; }).filter(Boolean).join(', '); }
-            var facts = [];
-            if (born) {
-              facts.push(['Born', born]);
-              var years = new Date().getFullYear() - Number(born.match(/\d{4}/)[0]);
-              facts.push(['Age', years + ' years']);
-            }
-            if (occ.length) facts.push(['Occupation', names(occ)]);
-            if (party.length) facts.push(['Political party', names(party)]);
-            if (spouse.length) facts.push(['Spouse(s)', names(spouse)]);
-            if (kids) facts.push(['Children', String(kids)]);
-            if (facts.length) {
-              wikiFacts = facts;
-              if (token === aiToken) renderPanel(lastQuery);
-            }
-          });
+        var spouse = first('P26');
+        if (spouse && spouse.id) {
+          fetch('https://www.wikidata.org/w/api.php?action=wbgetentities&ids=' + spouse.id + '&props=labels&languages=en&format=json&origin=*')
+            .then(function(r){ return r.json(); })
+            .then(function(l){
+              if (token !== wikiToken) return;
+              var e = l.entities && l.entities[spouse.id];
+              var label = e && e.labels && e.labels.en && e.labels.en.value;
+              if (label) gkspouse.textContent = label;
+            })
+            .catch(function(){});
+        }
       })
-      .catch(function(){ /* ignore: demo facts stay */ });
+      .catch(function(){});
   }
 
-  function loadAiAnswer(query){
-    var token = ++aiToken;
-    summaryData = null;
-    wikiFacts = null;
-    aiText.textContent = 'Soch raha hoon…';
-    aiText.classList.remove('open');
-    aiMore.innerHTML = 'More &#9662;';
-    aiSources.innerHTML = '';
-    var url = 'https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(query.replace(/ /g, '_')) + '?redirect=true';
-    fetch(url)
-      .then(function(res){ if (!res.ok) throw new Error('no'); return res.json(); })
-      .then(function(data){
-        if (token !== aiToken) return;
-        if (!data || !data.extract) throw new Error('empty');
-        summaryData = data;
-        aiText.textContent = data.extract;
-        aiSources.innerHTML = '<span class="ddgchip"><b>W</b> Wikipedia</span>' +
-          (data.description ? '<span class="text-[12px] text-[#666]">' + esc(data.description) + '</span>' : '');
-        renderPanel(query);
-        loadWikidata(data, token);
-      })
-      .catch(function(){
-        if (token !== aiToken) return;
-        aiText.textContent = query + ' — yeh ek demo AI summary hai. Asli AI judne par yahan sawal ka jawab aayega. Filhal neeche results dekho.';
-        aiSources.innerHTML = '<span class="ddgchip">SearchDesk demo</span>';
-        renderPanel(query);
-      });
+  function loadWiki(query){
+    var token = ++wikiToken;
+    var q = query.trim();
+    gktitle.textContent = q;
+    gksub.textContent = '';
+    gabout.textContent = 'Wikipedia se summary aa rahi hai…';
+    gkage.textContent = '\u2014';
+    gkborn.textContent = '';
+    gkspouse.textContent = '\u2014';
+    gborn2.textContent = '';
+    gkfbtxt.textContent = q + ' — latest updates aur photos.';
+    var url = 'https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(q.replace(/\s+/g, '_')) + '?redirect=true';
+    fetch(url).then(function(r){ if (!r.ok) throw new Error('http'); return r.json(); }).then(function(d){
+      if (token !== wikiToken || !d.extract) return;
+      gktitle.textContent = d.title || q;
+      gksub.textContent = d.description || '';
+      gabout.textContent = d.extract;
+      if (d.wikibase_item) loadWikidata(d.wikibase_item, token);
+    }).catch(function(){
+      if (token !== wikiToken) return;
+      gabout.textContent = q + ' ke baare me Wikipedia summary yahan aayegi (internet par).';
+    });
   }
 
   function renderTab(tab, query){
     activeTab = tab;
-    document.querySelectorAll('#resultsview .ddgtab').forEach(function(b){
-      if (b.dataset.tab === tab) { b.classList.add('active'); } else { b.classList.remove('active'); }
+    document.querySelectorAll('#resultsview .gtab').forEach(function(b){
+      b.classList.toggle('active', b.dataset.tab === tab);
     });
-    ['aibox', 'aifoot', 'newsrow', 'paa', 'pager', 'resaside'].forEach(function(id){
-      var el = document.getElementById(id);
-      if (el) el.style.display = (tab === 'all') ? '' : 'none';
-    });
-    if (tab === 'images') { renderImages(query); }
-    else if (tab === 'videos') { renderVideos(query); }
-    else if (tab === 'news') { renderNews(query); }
-    else if (tab === 'maps') { renderMaps(query); }
-    else { renderAll(demoResults(query), query); }
+    gkpanel.style.display = (tab === 'all') ? '' : 'none';
+    resList.style.display = '';
+    renderList(query);
   }
 
   function showResults(query){
     var q = (query || '').trim();
     if (!q) return;
     lastQuery = q;
-    box.value = q;
-    if (bar) bar.value = q;
     rqInput.value = q;
-    resStatus.textContent = 'Showing results for "' + q + '" · About ' + demoResults(q).length + ' results · 0.' + (10 + (hash(q) % 80)) + ' seconds';
-    curPage = 1;
-    renderTab(activeTab, q);
-    renderNewsRow(q);
-    renderPaa(q);
-    renderPager();
-    renderRelated(q);
-    renderPanel(q);
-    loadAiAnswer(q);
+    resultsView.style.display = 'block';
     var heroEl = document.getElementById('hero');
     if (heroEl) heroEl.style.display = 'none';
-    glogo.style.display = 'none';
-    modepills.style.display = 'none';
-    chiprow.style.display = 'none';
-    favrow.style.display = 'none';
+    if (glogo) glogo.style.display = 'none';
+    if (modepills) modepills.style.display = 'none';
+    if (chiprow) chiprow.style.display = 'none';
+    if (favrow) favrow.style.display = 'none';
     if (topcards) topcards.style.display = 'none';
-    resultsView.style.display = 'block';
     document.body.classList.add('results-mode');
-    window.scrollTo({top: 0});
+    renderTab('all', q);
+    renderNews(q);
+    loadWiki(q);
+    window.scrollTo(0, 0);
   }
 
   function showHome(){
+    resultsView.style.display = 'none';
     var heroEl = document.getElementById('hero');
     if (heroEl) heroEl.style.display = '';
-    resultsView.style.display = 'none';
-    glogo.style.display = '';
-    modepills.style.display = '';
-    chiprow.style.display = '';
-    favrow.style.display = '';
+    if (glogo) glogo.style.display = '';
+    if (modepills) modepills.style.display = '';
+    if (chiprow) chiprow.style.display = '';
+    if (favrow) favrow.style.display = '';
     if (topcards) topcards.style.display = '';
     document.body.classList.remove('results-mode');
-    var gl = document.getElementById('googleline');
-    if (gl) gl.style.display = 'none';
-    box.value = '';
-    box.focus();
   }
 
-  on('reshome', showHome);
-  on('reslogo', showHome);
-
-  document.querySelectorAll('#resultsview .ddgtab').forEach(function(btn){
-    btn.addEventListener('click', function(){
-      if (!lastQuery) return;
-      renderTab(btn.dataset.tab, lastQuery);
-    });
+  document.querySelectorAll('#resultsview .gtab').forEach(function(btn){
+    btn.addEventListener('click', function(){ renderTab(btn.dataset.tab, lastQuery); });
   });
 
   rSearchForm.addEventListener('submit', function(event){
     event.preventDefault();
-    doSearch(rqInput.value);
+    showResults(rqInput.value);
   });
 
-  var COUNTRIES = [
-    ['AR','Argentina'], ['AU','Australia'], ['AT','Austria'], ['BE','Belgium (fr)'], ['BE','Belgium (nl)'],
-    ['BR','Brazil'], ['BG','Bulgaria'], ['CA','Canada (en)'], ['CA','Canada (fr)'], ['ES','Catalonia'],
-    ['CL','Chile'], ['CN','China'], ['CO','Colombia'], ['HR','Croatia'], ['CZ','Czechia'],
-    ['DK','Denmark'], ['EG','Egypt'], ['FI','Finland'], ['FR','France (en)'], ['DE','Germany (en)'],
-    ['GR','Greece'], ['HK','Hong Kong'], ['IN','India (en)'], ['ID','Indonesia (en)'], ['IE','Ireland'],
-    ['IL','Israel'], ['IT','Italy'], ['JP','Japan (en)'], ['KR','South Korea'], ['MY','Malaysia (en)'],
-    ['MX','Mexico'], ['NL','Netherlands'], ['NZ','New Zealand'], ['NO','Norway'], ['PK','Pakistan (en)'],
-    ['PE','Peru'], ['PH','Philippines (en)'], ['PL','Poland'], ['PT','Portugal'], ['RO','Romania'],
-    ['RU','Russia'], ['SA','Saudi Arabia'], ['SG','Singapore'], ['ZA','South Africa'], ['ES','Spain (es)'],
-    ['SE','Sweden'], ['CH','Switzerland (de)'], ['TW','Taiwan'], ['TH','Thailand (en)'], ['TR','Turkey'],
-    ['UA','Ukraine'], ['AE','United Arab Emirates'], ['GB','United Kingdom (en)'], ['US','United States (en)'], ['VN','Vietnam (en)']
-  ];
-  var CTY_COLORS = ['#4285f4', '#ea4335', '#fbbc05', '#34a853', '#8e44ad', '#0aa2c0', '#e8710a'];
-  var countrypick = document.getElementById('countrypick');
-  var countrypop = document.getElementById('countrypop');
-  var countrylist = document.getElementById('countrylist');
-  var countrysearch = document.getElementById('countrysearch');
+  on('reshome', showHome);
 
-  function renderCountries(filter){
-    var f = (filter || '').toLowerCase();
-    var rows = COUNTRIES.filter(function(c){ return !f || c[1].toLowerCase().indexOf(f) >= 0; });
-    countrylist.innerHTML = rows.map(function(c, i){
-      var color = CTY_COLORS[i % CTY_COLORS.length];
-      return '<button type="button" class="ctryrow" data-name="' + esc(c[1]) + '">' +
-        '<span class="w-6 h-6 rounded-full grid place-items-center text-white text-[9px] font-bold shrink-0" style="background:' + color + '">' + esc(c[0]) + '</span>' +
-        '<span>' + esc(c[1]) + '</span></button>';
-    }).join('');
-    countrylist.querySelectorAll('.ctryrow').forEach(function(b){
-      b.addEventListener('click', function(){
-        countrypick.textContent = b.dataset.name + ' \u25be';
-        countrypop.style.display = 'none';
-        toast('Country: ' + b.dataset.name);
-      });
-    });
-  }
-  countrypick.addEventListener('click', function(event){
-    event.stopPropagation();
-    var open = countrypop.style.display === 'block';
-    countrypop.style.display = open ? 'none' : 'block';
-    if (!open) { countrysearch.value = ''; renderCountries(''); }
-  });
-  countrypop.addEventListener('click', function(event){ event.stopPropagation(); });
-  countrysearch.addEventListener('input', function(){ renderCountries(countrysearch.value); });
-  document.addEventListener('click', function(){ countrypop.style.display = 'none'; });
-  document.getElementById('countryclear').addEventListener('click', function(){
-    countrysearch.value = '';
-    renderCountries('');
-    toast('Recent cleared');
-  });
-
-  aiMore.addEventListener('click', function(){
-    var open = aiText.classList.toggle('open');
-    aiMore.innerHTML = open ? 'Less &#9652;' : 'More &#9662;';
-  });
-
-  aiFollow.addEventListener('submit', function(event){
-    event.preventDefault();
-    var q = aiFollowQ.value.trim();
-    if (!q) return;
-    aiFollowQ.value = '';
-    openChat();
-    chatInput.value = q;
-    chatForm.dispatchEvent(new Event('submit', {cancelable: true}));
-  });
 
   // ---- chat side panel (slides in from the right) ----
   var chatPanel = document.getElementById('chatpanel');
