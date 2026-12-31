@@ -14,7 +14,7 @@ namespace SearchDesk
 {
     internal static class Program
     {
-        public const string Version = "4.0.1";
+        public const string Version = "4.0.2";
         public const string Repo = "goluaryan543-del/searchdesk";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/?app=1";
 
@@ -141,6 +141,7 @@ namespace SearchDesk
                 cs.IsStatusBarEnabled = false;
                 cs.IsZoomControlEnabled = false;
                 _chrome.CoreWebView2.WebMessageReceived += OnChromeMessage;
+                _chrome.CoreWebView2.NavigationCompleted += (s2, e2) => { SendState(); SendSide(); };
                 _chrome.CoreWebView2.NavigateToString(ChromeHtml);
 
                 var ss = _sidebar.CoreWebView2.Settings;
@@ -149,6 +150,7 @@ namespace SearchDesk
                 ss.IsStatusBarEnabled = false;
                 ss.IsZoomControlEnabled = false;
                 _sidebar.CoreWebView2.WebMessageReceived += OnSideMessage;
+                _sidebar.CoreWebView2.NavigationCompleted += (s2, e2) => SendSide();
                 _sidebar.CoreWebView2.NavigateToString(SidebarHtml);
 
                 _ready = true;
@@ -539,7 +541,7 @@ namespace SearchDesk
 
   window.chrome.webview.addEventListener('message', function(ev){
     try {
-      var d = JSON.parse(ev.data);
+      var d = (typeof ev.data === 'string') ? JSON.parse(ev.data) : ev.data;
       if (!d || d.type !== 'state') return;
       drawTabs(d.tabs, d.active);
       if (document.activeElement !== addr) addr.value = d.url || '';
@@ -639,7 +641,7 @@ namespace SearchDesk
   }
 
   window.chrome.webview.addEventListener('message', function(ev){
-    try { var d = JSON.parse(ev.data); if (d && d.type === 'side') render(d); } catch(e){}
+    try { var d = (typeof ev.data === 'string') ? JSON.parse(ev.data) : ev.data; if (d && d.type === 'side') render(d); } catch(e){}
   });
 </script>
 </body></html>
