@@ -12,7 +12,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.0.5";
+        public const string Version = "1.0.6";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -46,6 +46,8 @@ namespace Nova
         private bool _ready;
         private Rectangle _frameRect;
         private bool _pageShown;
+        private bool _overlayOn;
+        private int _shotGen;
 
         public MainForm()
         {
@@ -150,8 +152,11 @@ namespace Nova
                             ApplyFrame();
                             break;
                         case "popup":
-                            // Old protocol: the design now sends the final page rect itself
-                            // (frame minus every open overlay), so nothing to do here.
+                            // Old protocol, unused now.
+                            break;
+                        case "overlay":
+                            bool on = root.TryGetProperty("on", out var onEl) && onEl.ValueKind == JsonValueKind.True;
+                            SetOverlay(on);
                             break;
                         case "navigate":
                             string url = root.TryGetProperty("url", out var uEl) ? (uEl.GetString() ?? "") : "";
@@ -201,10 +206,10 @@ namespace Nova
 
         private void ApplyFrame()
         {
-            // The page webview only shows while a real page tab is active and the design
-            // gave it room: a zero-size rect means a full-screen overlay (snapshot tool)
-            // is open, so the page hides and the overlay sits on top.
-            bool show = _pageShown && _frameRect.Width > 1 && _frameRect.Height > 1;
+            // The page webview shows while a real page tab is active and no overlay is
+            // covering it. While an overlay is open the page is frozen into a picture
+            // and the webview hides, so the popup sits on top without moving the page.
+            bool show = _pageShown && !_overlayOn && _frameRect.Width > 1 && _frameRect.Height > 1;
             if (!show)
             {
                 if (_content.Visible) _content.Visible = false;
@@ -216,6 +221,38 @@ namespace Nova
                 _content.Visible = true;
                 _content.BringToFront();
             }
+        }
+
+        // An overlay (sidebar, popup, panel, snapshot tool) is opening over the page:
+        // take a picture of the live page, hand it to the design, hide the real webview.
+        // The page never moves or resizes; the overlay is drawn over the frozen picture.
+        private async void SetOverlay(bool on)
+        {
+            _overlayOn = on;
+            int gen = ++_shotGen;
+            try
+            {
+                if (!on)
+                {
+                    ApplyFrame();
+                    if (_chrome.CoreWebView2 != null)
+                        _chrome.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "pageShot", data = (string)null }));
+                    return;
+                }
+                if (_content.Visible && _content.CoreWebView2 != null)
+                {
+                    using (var ms = new MemoryStream())
+                    {
+                        await _content.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, ms);
+                        if (gen != _shotGen) return;
+                        string data = "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
+                        _chrome.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "pageShot", data }));
+                        await Task.Delay(30);
+                    }
+                }
+                if (gen == _shotGen && _overlayOn) _content.Visible = false;
+            }
+            catch { }
         }
 
         private void ToggleMax()

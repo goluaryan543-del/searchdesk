@@ -141,6 +141,9 @@ export const Route = createFileRoute('/')({
 
 type Tab = { id: number; title: string; kind: 'dial' | 'google' | 'settings' | 'page' }
 
+// Thin strip kept clear at the left of the page so the sidebar hover zone is reachable.
+const RAIL_STRIP = 12
+
 function hostPost(msg: Record<string, unknown>) {
   const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
   if (host) host.postMessage(JSON.stringify(msg))
@@ -353,81 +356,108 @@ function Home() {
 
   const current = tabs.find((t) => t.id === active)
   const frameRef = useRef<HTMLDivElement>(null)
-  const sendRect = useRef<() => void>(() => {})
+  const syncRef = useRef<() => void>(() => {})
+  const overlayOn = useRef(false)
+  const [pageShot, setPageShot] = useState<string | null>(null)
 
   useEffect(() => {
     const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
     if (!host) return
-    // The page is a native WebView2 window sitting on top of this design, so anything
-    // the design draws (sidebar, popups, panels) is hidden behind it unless the host
-    // moves the page out of the way. So send the area the page may cover: the frame
-    // minus every open overlay. Values are device pixels (CSS px * devicePixelRatio).
-    // An empty rect (a full-screen overlay such as the snapshot tool) hides the page.
-    const send = () => {
+    // The page is a native WebView2 window sitting on top of this design, so it can
+    // never be painted over. Like Opera: the page is never moved or resized. The
+    // page rect stays fixed (the frame minus a thin left strip for the sidebar
+    // hover), and whenever an overlay opens on top of it the host freezes the page
+    // into a screenshot, hides the real webview and the overlay is drawn over that
+    // frozen picture. Closing the overlay brings the live page back.
+    const frameRect = () => {
       const el = frameRef.current
-      if (!el) return
+      if (!el) return null
       const f = el.getBoundingClientRect()
-      let left = f.left
-      let right = f.right
-      let hidden = false
-      const overlays = document.querySelectorAll<HTMLElement>('[data-nv-overlay], [data-snap="1"]')
-      overlays.forEach((o) => {
-        const r = o.getBoundingClientRect()
-        if (r.width < 2 || r.height < 2) return
-        if (r.right <= f.left + 1 || r.left >= f.right - 1) return
-        if (r.bottom <= f.top + 1 || r.top >= f.bottom - 1) return
-        if (o.dataset.snap === '1' || (r.width >= f.width - 2 && r.height >= f.height - 2)) { hidden = true; return }
-        const fromLeft = r.left - f.left <= f.right - r.right
-        if (fromLeft) left = Math.max(left, Math.min(r.right, f.right))
-        else right = Math.min(right, Math.max(r.left, f.left))
-      })
       const d = window.devicePixelRatio || 1
-      const w = hidden ? 0 : Math.max(0, Math.round((right - left) * d))
-      const h = hidden ? 0 : Math.round(f.height * d)
-      host.postMessage(JSON.stringify({
-        type: 'rect',
-        x: Math.round(left * d),
-        y: Math.round(f.top * d),
-        w,
-        h,
-      }))
+      const left = f.left + RAIL_STRIP
+      return {
+        f,
+        rect: {
+          type: 'rect',
+          x: Math.round(left * d),
+          y: Math.round(f.top * d),
+          w: Math.max(0, Math.round((f.width - RAIL_STRIP) * d)),
+          h: Math.round(f.height * d),
+        },
+      }
     }
-    sendRect.current = send
-    send()
-    window.addEventListener('resize', send)
+    const sendRect = () => {
+      const r = frameRect()
+      if (r) host.postMessage(JSON.stringify(r.rect))
+    }
+    const sendOverlay = () => {
+      const r = frameRect()
+      if (!r) return
+      const { f } = r
+      const cl = f.left + RAIL_STRIP
+      let on = false
+      document.querySelectorAll<HTMLElement>('[data-nv-overlay], [data-snap="1"]').forEach((o) => {
+        const b = o.getBoundingClientRect()
+        if (b.width < 2 || b.height < 2) return
+        if (b.right <= cl + 1 || b.left >= f.right - 1) return
+        if (b.bottom <= f.top + 1 || b.top >= f.bottom - 1) return
+        on = true
+      })
+      if (on !== overlayOn.current) {
+        overlayOn.current = on
+        host.postMessage(JSON.stringify({ type: 'overlay', on }))
+      }
+    }
+    const sync = () => { sendRect(); sendOverlay() }
+    syncRef.current = sync
+    sync()
+    window.addEventListener('resize', sync)
     let ro: ResizeObserver | null = null
     const el = frameRef.current
     if (el && typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(() => send())
+      ro = new ResizeObserver(() => sync())
       ro.observe(el)
     }
     // Moving the window to a monitor with another display scale changes the DPR.
     let mq: MediaQueryList | null = null
     const onDpr = () => {
       if (mq) mq.removeEventListener('change', onDpr)
-      send()
+      sync()
       mq = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
       mq.addEventListener('change', onDpr)
     }
     onDpr()
-    const t = setTimeout(send, 300)
+    const t = setTimeout(sync, 300)
     return () => {
-      window.removeEventListener('resize', send)
+      window.removeEventListener('resize', sync)
       clearTimeout(t)
       if (ro) ro.disconnect()
       if (mq) mq.removeEventListener('change', onDpr)
     }
   }, [])
 
-  // Re-send the page rect whenever an overlay opens, closes, moves or resizes, so the
-  // sidebar, popups and panels always stay on top of the page instead of under it.
+  // Re-check overlays whenever one opens, closes, moves or resizes.
   const overlayKey = [panel, setupOpen, openApp, railVisible, menuOpen, extOpen, mediaOpen, dlOpen, snapOpen, sideW, easyW, dlPos.left, dlPos.top, dlPos.width].join('|')
   useEffect(() => {
-    const r1 = requestAnimationFrame(() => sendRect.current())
-    const t1 = setTimeout(() => sendRect.current(), 260)
-    const t2 = setTimeout(() => sendRect.current(), 480)
+    const r1 = requestAnimationFrame(() => syncRef.current())
+    const t1 = setTimeout(() => syncRef.current(), 260)
+    const t2 = setTimeout(() => syncRef.current(), 480)
     return () => { cancelAnimationFrame(r1); clearTimeout(t1); clearTimeout(t2) }
   }, [overlayKey])
+
+  // The host sends a picture of the live page while an overlay covers it.
+  useEffect(() => {
+    const host = (window as unknown as { chrome?: { webview?: { addEventListener?: (t: string, f: (e: MessageEvent) => void) => void; removeEventListener?: (t: string, f: (e: MessageEvent) => void) => void } } }).chrome?.webview
+    if (!host || !host.addEventListener) return
+    const onMsg = (e: MessageEvent) => {
+      let d: unknown = e.data
+      if (typeof d === 'string') { try { d = JSON.parse(d) } catch { return } }
+      const m = d as { type?: string; data?: string | null }
+      if (m && m.type === 'pageShot') setPageShot(typeof m.data === 'string' ? m.data : null)
+    }
+    host.addEventListener('message', onMsg)
+    return () => { if (host.removeEventListener) host.removeEventListener('message', onMsg) }
+  }, [])
 
   useEffect(() => {
     const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
@@ -778,6 +808,9 @@ function Home() {
       )}
 
       <div ref={frameRef} className="@container relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-cover bg-center" style={{ backgroundImage: isDial ? (theme === 'classic' ? T.walls[wall] : `url(${T.walls[wall]})`) : undefined, backgroundColor: isDial ? undefined : forceDark ? '#15151a' : '#ffffff' }}>
+        {pageShot && (
+          <img src={pageShot} alt="" draggable={false} className="pointer-events-none absolute inset-y-0 right-0 h-full w-[calc(100%-12px)] object-fill select-none" style={{ left: 12 }} />
+        )}
         {isDial ? (
           <>
             {/* weather */}
