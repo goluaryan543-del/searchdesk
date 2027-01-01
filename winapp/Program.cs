@@ -10,8 +10,8 @@ namespace SearchDesk
 {
     internal static class Program
     {
-        public const string Version = "8.0.0";
-        public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/";
+        public const string Version = "8.1.0";
+        public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/new/";
 
         [STAThread]
         private static void Main()

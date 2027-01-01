@@ -35,6 +35,7 @@ jobs:
           rm -rf docs/new
           mkdir -p docs/new
           cp -r design-app/dist/client/. docs/new/
+          if [ -f docs/new/_shell.html ]; then cp docs/new/_shell.html docs/new/index.html; fi
           find docs/new -maxdepth 2 | head -30
 
       - name: Commit docs/new
