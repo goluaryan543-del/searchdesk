@@ -387,6 +387,19 @@ function Home() {
   const current = tabs.find((t) => t.id === active)
   const isDial = current?.kind === 'dial'
 
+  // Native page WebView is a separate HWND layered above the React shell.
+  // Hide it while browser chrome popovers/dialogs are open so those controls
+  // remain visible and clickable; restore the selected page when they close.
+  useEffect(() => {
+    const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
+    if (!host) return
+    const overlayOpen = snapOpen || mediaOpen || extOpen || menuOpen || dlOpen || panel === 'setup' || panel === 'ai' || setupOpen || !!openApp
+    const cur = tabs.find((t) => t.id === active)
+    host.postMessage(JSON.stringify(overlayOpen
+      ? { type: 'overlay', open: true }
+      : cur?.url ? { type: 'show', url: cur.url } : { type: 'hide' }))
+  }, [snapOpen, mediaOpen, extOpen, menuOpen, dlOpen, panel, setupOpen, openApp, active, tabs])
+
   return (
     <div className="flex h-screen min-h-[560px] flex-col overflow-hidden text-[#1d1d1f] select-none" style={{ background: T.tabs,  fontFamily: "'Segoe UI', 'Inter', system-ui, sans-serif" }}>
       {/* Tab strip */}
