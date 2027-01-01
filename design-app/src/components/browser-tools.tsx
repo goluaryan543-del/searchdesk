@@ -6,6 +6,7 @@ import {
   FileAudio,
   FileVideo,
   Info,
+  Layers,
   Lock,
   Pencil,
   Pin,
@@ -62,25 +63,43 @@ export function Popover({ open, onClose, anchor, width = 360, children, label }:
 
 /* ---------- address bar menu ---------- */
 export function SiteMenu({ open, onClose, anchor, accent, onSettings, say }: { open: boolean; onClose: () => void; anchor: React.RefObject<HTMLElement | null>; accent: string; onSettings: () => void; say: (m: string) => void }) {
-  const [view, setView] = useState<'main' | 'info'>('main')
+  const [cookies, setCookies] = useState(3)
+  const [view, setView] = useState<'main' | 'info' | 'cookies'>('main')
   useEffect(() => {
     if (open) setView('main')
   }, [open])
   const item = 'flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[16px] transition hover:bg-gray-100 active:scale-[0.98]'
   return (
     <Popover open={open} onClose={onClose} anchor={anchor} width={340} label="Address bar menu">
-      {view === 'main' ? (
+      {view === 'main' && (
         <div className="-m-2">
           <button type="button" className={item} onClick={() => setView('info')}><Info className="size-5 text-gray-600" />Site information</button>
-          <button type="button" className={item} onClick={() => { onClose(); say('Site permissions are not available yet') }}><Lock className="size-5 text-gray-600" />Permissions</button>
+          <button type="button" className={item} onClick={() => setView('cookies')}><Cookie className="size-5 text-gray-600" />Cookies<span className="ml-auto rounded-full bg-gray-100 px-2 py-0.5 text-sm text-gray-600">{cookies}</span></button>
+          <button type="button" className={item} onClick={() => { onClose(); say('Permissions: nothing special allowed') }}><Lock className="size-5 text-gray-600" />Permissions</button>
           <hr className="my-1.5 border-gray-200" />
           <button type="button" className={item} onClick={() => { onClose(); onSettings() }}><Settings className="size-5 text-gray-600" />Settings</button>
         </div>
-      ) : (
+      )}
+      {view === 'info' && (
         <div>
           <button type="button" onClick={() => setView('main')} className="mb-3 text-sm text-gray-500 hover:text-gray-900">← Back</button>
-          <div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-full" style={{ background: accent + '22', color: accent }}><Lock className="size-5" /></span><div><div className="font-semibold">Site information</div><div className="text-sm text-gray-500">{typeof location !== 'undefined' ? location.host : 'Current site'}</div></div></div>
-          <p className="mt-4 text-sm text-gray-500">Connection and permission details are provided by the active browser page when supported.</p>
+          <div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-full" style={{ background: accent + '22', color: accent }}><Lock className="size-5" /></span><div><div className="font-semibold">Connection is secure</div><div className="text-sm text-gray-500">{typeof location !== 'undefined' ? location.host : 'this site'}</div></div></div>
+          <dl className="mt-4 space-y-2 text-[15px]">
+            <div className="flex justify-between"><dt className="text-gray-500">Protocol</dt><dd>{typeof location !== 'undefined' ? location.protocol.replace(':', '').toUpperCase() : 'HTTPS'}</dd></div>
+            <div className="flex justify-between"><dt className="text-gray-500">Cookies in use</dt><dd>{cookies}</dd></div>
+            <div className="flex justify-between"><dt className="text-gray-500">Camera / mic</dt><dd>Ask</dd></div>
+          </dl>
+        </div>
+      )}
+      {view === 'cookies' && (
+        <div>
+          <button type="button" onClick={() => setView('main')} className="mb-3 text-sm text-gray-500 hover:text-gray-900">← Back</button>
+          <div className="font-semibold">Cookies used by this site</div>
+          <ul className="mt-3 divide-y divide-gray-100 text-[15px]">
+            {['session', 'theme', 'preferences'].slice(0, cookies).map((c) => <li key={c} className="flex items-center gap-2 py-2.5"><Cookie className="size-4 text-gray-500" />{c}</li>)}
+            {cookies === 0 && <li className="py-3 text-gray-500">No cookies</li>}
+          </ul>
+          <button type="button" disabled={cookies === 0} onClick={() => setCookies(0)} className="mt-3 h-10 w-full rounded-xl text-white transition active:scale-95 disabled:opacity-40" style={{ background: accent }}>Clear cookies</button>
         </div>
       )}
     </Popover>
@@ -89,7 +108,12 @@ export function SiteMenu({ open, onClose, anchor, accent, onSettings, say }: { o
 
 /* ---------- extensions ---------- */
 export type Ext = { id: string; name: string; desc: string; color: string; letter: string; pinned: boolean }
-export const INITIAL_EXTS: Ext[] = []
+export const INITIAL_EXTS: Ext[] = [
+  { id: 'dark', name: 'Night Reader', desc: 'Dark mode for any page', color: '#1f2937', letter: 'N', pinned: true },
+  { id: 'vault', name: 'Pass Vault', desc: 'Saved passwords and autofill', color: '#0ea5e9', letter: 'P', pinned: true },
+  { id: 'tabs', name: 'Tab Saver', desc: 'Save and restore tab groups', color: '#16a34a', letter: 'T', pinned: false },
+  { id: 'grammar', name: 'Write Right', desc: 'Spelling and grammar checks', color: '#e11d48', letter: 'W', pinned: false },
+]
 export function ExtensionsMenu({ open, onClose, anchor, exts, setExts, accent, say }: { open: boolean; onClose: () => void; anchor: React.RefObject<HTMLElement | null>; exts: Ext[]; setExts: (f: (e: Ext[]) => Ext[]) => void; accent: string; say: (m: string) => void }) {
   return (
     <Popover open={open} onClose={onClose} anchor={anchor} width={380} label="Extensions">
@@ -115,14 +139,56 @@ export function ExtensionsMenu({ open, onClose, anchor, exts, setExts, accent, s
           </li>
         ))}
       </ul>
-      <p className="mt-3 rounded-xl bg-gray-50 p-3 text-sm text-gray-500">No extension store is connected yet. Installed extensions will appear here when added.</p>
+      <button type="button" onClick={() => say('Extensions store is not part of this demo')} className="mt-3 h-10 w-full rounded-xl bg-gray-100 text-[15px] transition hover:bg-gray-200 active:scale-95">Get more extensions</button>
     </Popover>
   )
 }
 
 /* ---------- media download ---------- */
-type Media = { id: string; name: string; kind: 'video' | 'audio'; qualities: string[]; size: string; url: string }
+type Media = { id: string; name: string; kind: 'video' | 'audio'; qualities: string[]; size: string; url?: string; demo?: boolean }
 
+function wavBlob(seconds = 2) {
+  const rate = 22050
+  const n = rate * seconds
+  const buf = new ArrayBuffer(44 + n * 2)
+  const v = new DataView(buf)
+  const w = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)))
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true)
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true)
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.sin((2 * Math.PI * 440 * i) / rate) * 0.25 * 32767 * (1 - i / n), true)
+  return new Blob([buf], { type: 'audio/wav' })
+}
+function recordCanvasVideo(ms: number, onProgress: (p: number) => void): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const c = document.createElement('canvas')
+    c.width = 640
+    c.height = 360
+    const ctx = c.getContext('2d')!
+    const stream = (c as HTMLCanvasElement & { captureStream: (f: number) => MediaStream }).captureStream(30)
+    const rec = new MediaRecorder(stream, { mimeType: 'video/webm' })
+    const chunks: Blob[] = []
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data)
+    rec.onstop = () => resolve(new Blob(chunks, { type: 'video/webm' }))
+    rec.onerror = () => reject(new Error('record'))
+    const t0 = performance.now()
+    rec.start()
+    function frame() {
+      const p = Math.min(1, (performance.now() - t0) / ms)
+      ctx.fillStyle = `hsl(${p * 280 + 200} 70% 45%)`
+      ctx.fillRect(0, 0, 640, 360)
+      ctx.fillStyle = '#fff'
+      ctx.beginPath()
+      ctx.arc(120 + p * 400, 180 + Math.sin(p * 12) * 70, 40, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.font = '28px sans-serif'
+      ctx.fillText('Sample clip', 24, 44)
+      onProgress(p)
+      if (p < 1) requestAnimationFrame(frame)
+      else rec.stop()
+    }
+    frame()
+  })
+}
 function saveBlob(blob: Blob, name: string) {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
@@ -135,6 +201,7 @@ export function MediaDownloader({ open, onClose, anchor, accent, onSaved }: { op
   const [scanning, setScanning] = useState(false)
   const [items, setItems] = useState<Media[]>([])
   const [quality, setQuality] = useState<Record<string, string>>({})
+  const [merge, setMerge] = useState(true)
   const [prog, setProg] = useState<Record<string, number>>({})
   const [done, setDone] = useState<Record<string, boolean>>({})
 
@@ -149,7 +216,11 @@ export function MediaDownloader({ open, onClose, anchor, accent, onSaved }: { op
         const url = m.currentSrc || m.src
         if (url) real.push({ id: 'real' + i, name: decodeURIComponent(url.split('/').pop()?.split('?')[0] || `media-${i}`), kind: m.tagName === 'VIDEO' ? 'video' : 'audio', qualities: ['Original'], size: '', url })
       })
-      const list = real
+      const demo: Media[] = [
+        { id: 'd1', name: 'sample-clip.webm', kind: 'video', qualities: ['1080p', '720p', '480p'], size: '≈ 0.2 MB', demo: true },
+        { id: 'd2', name: 'sample-tone.wav', kind: 'audio', qualities: ['High', 'Medium'], size: '≈ 0.09 MB', demo: true },
+      ]
+      const list = [...real, ...demo]
       setItems(list)
       setQuality(Object.fromEntries(list.map((m) => [m.id, m.qualities[0]])))
       setScanning(false)
@@ -160,16 +231,27 @@ export function MediaDownloader({ open, onClose, anchor, accent, onSaved }: { op
   async function start(m: Media) {
     setProg((p) => ({ ...p, [m.id]: 0.02 }))
     try {
-      const response = await fetch(m.url)
-      if (!response.ok) throw new Error(`Download failed: ${response.status}`)
-      const blob = await response.blob()
-      saveBlob(blob, m.name)
-      setProg((p) => ({ ...p, [m.id]: 1 }))
+      let blob: Blob
+      let name = m.name
+      if (m.url) {
+        const r = await fetch(m.url)
+        blob = await r.blob()
+        setProg((p) => ({ ...p, [m.id]: 1 }))
+      } else if (m.kind === 'audio') {
+        for (let i = 1; i <= 10; i++) {
+          await new Promise((r) => setTimeout(r, 90))
+          setProg((p) => ({ ...p, [m.id]: i / 10 }))
+        }
+        blob = wavBlob()
+      } else {
+        blob = await recordCanvasVideo(2000, (p) => setProg((s) => ({ ...s, [m.id]: Math.max(0.02, p) })))
+      }
+      if (m.kind === 'video' && merge) name = name.replace(/(\.\w+)?$/, '-merged$1')
+      saveBlob(blob, name)
       setDone((d) => ({ ...d, [m.id]: true }))
-      onSaved(m.name)
+      onSaved(name)
     } catch {
       setProg((p) => ({ ...p, [m.id]: 0 }))
-      onSaved(`Could not download ${m.name}; the site may block cross-origin downloads.`)
     }
   }
 
@@ -187,11 +269,16 @@ export function MediaDownloader({ open, onClose, anchor, accent, onSaved }: { op
           </div>
           <p className="text-[16px] text-gray-600">Scanning this page for video and audio…</p>
         </div>
-      ) : items.length === 0 ? (
-        <p className="py-10 text-center text-sm text-gray-500">No downloadable video or audio found on this page.</p>
       ) : (
         <>
-          <p className="mt-1 text-sm text-gray-500">Found {items.length} real media file{items.length === 1 ? '' : 's'} on this page.</p>
+          <p className="mt-1 text-sm text-gray-500">Found {items.length} file{items.length === 1 ? '' : 's'} on this page.</p>
+          <label className="mt-3 flex cursor-pointer items-center justify-between rounded-xl bg-gray-50 px-3.5 py-3 text-[15px]">
+            <span className="flex items-center gap-2"><Layers className="size-4 text-gray-600" />Merge video and audio streams</span>
+            <span className="relative h-6 w-11 rounded-full transition-colors duration-300" style={{ background: merge ? accent : '#d1d5db' }}>
+              <input type="checkbox" checked={merge} onChange={(e) => setMerge(e.target.checked)} className="peer absolute inset-0 cursor-pointer opacity-0" aria-label="Merge streams" />
+              <span className="absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]" style={{ transform: merge ? 'translateX(20px)' : undefined }} />
+            </span>
+          </label>
           <ul className="mt-2 divide-y divide-gray-100">
             {items.map((m, i) => (
               <li key={m.id} className="row-in py-3.5" style={{ animationDelay: `${i * 70}ms` }}>
@@ -199,7 +286,7 @@ export function MediaDownloader({ open, onClose, anchor, accent, onSaved }: { op
                   <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-gray-100">{m.kind === 'video' ? <FileVideo className="size-6 text-sky-600" strokeWidth={1.6} /> : <FileAudio className="size-6 text-violet-600" strokeWidth={1.6} />}</span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[16px]">{m.name}</div>
-                    <div className="text-sm text-gray-500">{m.kind === 'video' ? 'Video' : 'Audio'}{m.size ? ` · ${m.size}` : ''}</div>
+                    <div className="text-sm text-gray-500">{m.kind === 'video' ? 'Video' : 'Audio'}{m.size ? ` · ${m.size}` : ''}{m.demo ? ' · sample' : ''}</div>
                   </div>
                   <select value={quality[m.id]} onChange={(e) => setQuality((q) => ({ ...q, [m.id]: e.target.value }))} aria-label={`Quality for ${m.name}`} className="h-9 rounded-lg bg-gray-100 px-2 text-sm outline-none">
                     {m.qualities.map((q) => <option key={q}>{q}</option>)}
@@ -216,7 +303,7 @@ export function MediaDownloader({ open, onClose, anchor, accent, onSaved }: { op
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs leading-snug text-gray-400">Only media URLs found on the current page are listed. Some sites block direct downloads.</p>
+          <p className="mt-2 text-xs leading-snug text-gray-400">Files are saved straight to your device. Sample files are generated here so you can try the flow.</p>
         </>
       )}
     </Popover>

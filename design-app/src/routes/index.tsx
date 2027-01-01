@@ -145,20 +145,23 @@ function hostPost(msg: Record<string, unknown>) {
 }
 
 function Home() {
-  // In the Windows shell, the real page is rendered by a separate native WebView2.
-  // Never create an iframe fallback there: many sites (including Google) block framing.
-  const isNativeHost = typeof window !== 'undefined' && !!(window as unknown as { chrome?: { webview?: unknown } }).chrome?.webview
   const [tabs, setTabs] = useState<Tab[]>([
-    { id: 1, title: 'Speed Dial', kind: 'dial' },
+    { id: 1, title: 'Watch Dune: Part Two', kind: 'page' },
+    { id: 2, title: 'modi ke bare me b...', kind: 'google' },
+    { id: 3, title: 'Settings - Appearance', kind: 'settings' },
+    { id: 4, title: 'Speed Dial', kind: 'dial' },
+    { id: 5, title: 'modi - Google Sear...', kind: 'google' },
+    { id: 6, title: 'Speed Dial', kind: 'dial' },
   ])
-  const [active, setActive] = useState(1)
-  const nextId = useRef(2)
+  const [active, setActive] = useState(6)
+  const nextId = useRef(7)
   const frameRef = useRef<HTMLDivElement>(null)
   const [q, setQ] = useState('')
   const [addr, setAddr] = useState('')
   const [toast, setToast] = useState('')
   const [extra, setExtra] = useState<{ name: string; url: string }[]>([])
   const [spin, setSpin] = useState(false)
+  const [temp] = useState(18)
   const [panel, setPanel] = useState<'none' | 'setup' | 'ai'>('none')
   const [theme, setTheme] = useState<ThemeId>('winterfest')
   const [wall, setWall] = useState(0)
@@ -201,8 +204,13 @@ function Home() {
   const [easyW, setEasyW] = useState(466)
   const [dlOpen, setDlOpen] = useState(false)
   const [dlPos, setDlPos] = useState({ left: 0, top: 0, arrow: 40, width: 630 })
-  const [downloads, setDownloads] = useState<{ id: string; name: string; status: string; ok: boolean }[]>([])
-  const [history, setHistory] = useState<{ url: string; title: string; visitedAt: number }[]>([])
+  const [downloads, setDownloads] = useState([
+    { id: 1, name: 'screen-capture (1).webm', status: 'Download complete', ok: true },
+    { id: 2, name: 'screen-capture.webm', status: 'Download complete', ok: true },
+    { id: 3, name: 'holiday-video-02.mp4', status: 'File not found', ok: false },
+    { id: 4, name: 'holiday-video-01.mp4', status: 'File not found', ok: false },
+    { id: 5, name: 'recording-2026.mkv', status: 'File not found', ok: false },
+  ])
   const sideRef = useRef<HTMLDivElement>(null)
   const easyRef = useRef<HTMLElement>(null)
   const dlRef = useRef<HTMLDivElement>(null)
@@ -289,7 +297,7 @@ function Home() {
     e.preventDefault()
     const t = aiText.trim()
     if (!t) return
-    setAiMsgs((m) => [...m, { role: 'user', text: t }])
+    setAiMsgs((m) => [...m, { role: 'user', text: t }, { role: 'bot', text: `Got it! Working on "${t}".` }])
     setAiText('')
     setTimeout(() => aiEnd.current?.scrollIntoView({ behavior: 'smooth' }), 30)
   }
@@ -351,20 +359,19 @@ function Home() {
 
   useEffect(() => {
     const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
-    const el = frameRef.current
-    if (!host || !el) return
+    if (!host) return
     const send = () => {
+      const el = frameRef.current
+      if (!el) return
       const r = el.getBoundingClientRect()
       host.postMessage(JSON.stringify({ type: 'rect', x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }))
     }
     send()
-    // Flex side-panels can resize the page without a window resize event.
-    const observer = new ResizeObserver(send)
-    observer.observe(el)
     window.addEventListener('resize', send)
+    const t = setTimeout(send, 300)
     return () => {
-      observer.disconnect()
       window.removeEventListener('resize', send)
+      clearTimeout(t)
     }
   }, [])
 
@@ -377,55 +384,20 @@ function Home() {
     else host.postMessage(JSON.stringify({ type: 'hide' }))
   }, [active, tabs])
 
-  // Receive real navigation and download events from the native WebView2 host.
-  useEffect(() => {
-    const host = (window as unknown as { chrome?: { webview?: { addEventListener: (name: string, cb: (event: MessageEvent) => void) => void; removeEventListener: (name: string, cb: (event: MessageEvent) => void) => void } } }).chrome?.webview
-    if (!host) return
-    const onMessage = (event: MessageEvent) => {
-      const data = event.data as { type?: string; value?: string; items?: { id: string; name: string; status: string; ok: boolean }[] }
-      if (data?.type === 'url' && data.value) {
-        const url = data.value
-        let title = url
-        try { title = new URL(url).hostname.replace(/^www\\./, '') } catch {}
-        setAddr(url)
-        setTabs((list) => list.map((tab) => tab.id === active ? { ...tab, kind: 'page', url, title } : tab))
-        setHistory((list) => [{ url, title, visitedAt: Date.now() }, ...list.filter((item) => item.url !== url)].slice(0, 200))
-      }
-      if (data?.type === 'downloads' && Array.isArray(data.items)) setDownloads(data.items)
-    }
-    host.addEventListener('message', onMessage)
-    return () => host.removeEventListener('message', onMessage)
-  }, [active])
-
   const current = tabs.find((t) => t.id === active)
   const isDial = current?.kind === 'dial'
 
-  // Keep the native page alive for ordinary popovers and side-panels. Clip its
-  // HWND around the React controls instead of hiding it and revealing a blocked iframe.
+  // Native page WebView is a separate HWND layered above the React shell.
+  // Hide it while browser chrome popovers/dialogs are open so those controls
+  // remain visible and clickable; restore the selected page when they close.
   useEffect(() => {
     const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
     if (!host) return
+    const overlayOpen = snapOpen || mediaOpen || extOpen || menuOpen || dlOpen || panel === 'setup' || panel === 'ai' || setupOpen || !!openApp
     const cur = tabs.find((t) => t.id === active)
-    if (!cur?.url) {
-      host.postMessage(JSON.stringify({ type: 'hide' }))
-      return
-    }
-    if (snapOpen) {
-      // Snapshot selection is a true modal overlay; keep the page out of its way.
-      host.postMessage(JSON.stringify({ type: 'overlay', open: true, keepPage: false }))
-      return
-    }
-    const hasPopover = mediaOpen || extOpen || menuOpen || dlOpen
-    const popovers = hasPopover
-      ? Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"].fixed'))
-      : []
-    const clipTop = popovers.reduce((bottom, el) => Math.max(bottom, el.getBoundingClientRect().bottom), 0)
-    const sideRight = (setupOpen || !!openApp) ? (sideRef.current?.getBoundingClientRect().right ?? 0) : 0
-    const easyLeft = panel === 'setup' ? (easyRef.current?.getBoundingClientRect().left ?? window.innerWidth) : window.innerWidth
-    const needsClipping = hasPopover || setupOpen || !!openApp || panel === 'setup'
-    host.postMessage(JSON.stringify(needsClipping
-      ? { type: 'overlay', open: true, keepPage: true, clipTop: Math.ceil(clipTop), clipLeft: Math.ceil(sideRight), clipRight: Math.floor(easyLeft) }
-      : { type: 'show', url: cur.url }))
+    host.postMessage(JSON.stringify(overlayOpen
+      ? { type: 'overlay', open: true }
+      : cur?.url ? { type: 'show', url: cur.url } : { type: 'hide' }))
   }, [snapOpen, mediaOpen, extOpen, menuOpen, dlOpen, panel, setupOpen, openApp, active, tabs])
 
   return (
@@ -723,18 +695,9 @@ function Home() {
                 )
               )}
               {tool?.id === 'history' && (
-                history.length === 0
-                  ? <p className="rounded-xl bg-gray-50 p-4">No browsing history yet.</p>
-                  : <ul className="divide-y divide-gray-100">
-                      {history.map((item) => (
-                        <li key={item.url + item.visitedAt} className="py-3">
-                          <button type="button" className="block w-full text-left hover:underline" onClick={() => go(item.url)}>
-                            <span className="block font-medium text-gray-800">{item.title}</span>
-                            <span className="block truncate text-xs text-gray-400">{item.url}</span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
+                <ul className="divide-y divide-gray-100">
+                  {tabs.map((t) => (<li key={t.id} className="py-3">{t.title}</li>))}
+                </ul>
               )}
               {tool?.id === 'bookmarks' && (
                 <ul className="divide-y divide-gray-100">
@@ -757,6 +720,15 @@ function Home() {
       <div ref={frameRef} className="@container relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-cover bg-center" style={{ backgroundImage: isDial ? (theme === 'classic' ? T.walls[wall] : `url(${T.walls[wall]})`) : undefined, backgroundColor: isDial ? undefined : forceDark ? '#15151a' : '#ffffff' }}>
         {isDial ? (
           <>
+            {/* weather */}
+            <div className="absolute top-3 left-3.5 text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.5)]">
+              <div className="text-[17px] font-semibold">Patna</div>
+              <div className="mt-1 flex items-center gap-2 text-[17px] font-semibold">
+                <Sun className="size-[18px]" />
+                {temp} °C
+              </div>
+            </div>
+
             <div className="mx-auto flex w-full max-w-[1320px] flex-col items-center px-5 pt-16 pb-10 sm:pt-[170px]">
               <div className="anim-pop flex w-full flex-col items-center">
                 <div role="tablist" aria-label="Search engine" className="relative mb-6 flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full border border-white/30 bg-black/25 p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.25)] backdrop-blur-xl">
@@ -816,7 +788,7 @@ function Home() {
               <Smile className="size-5" />
             </button>
           </>
-        ) : current?.url && !isNativeHost ? (
+        ) : current?.url ? (
           <iframe
             key={current.id + current.url}
             src={current.url}
@@ -824,14 +796,12 @@ function Home() {
             className="h-full w-full border-0 bg-white"
             allow="clipboard-write; encrypted-media; fullscreen"
           />
-        ) : current?.url && isNativeHost ? (
-          <div aria-hidden="true" className="h-full w-full bg-white" />
         ) : (
           <div className={`grid h-full place-items-center px-6 text-center ${forceDark ? "text-gray-400" : "text-gray-500"}`}>
             <div>
               <LayoutGrid className="mx-auto mb-3 size-8" />
               <p className={`text-lg font-medium ${forceDark ? "text-gray-200" : "text-gray-700"}`}>{current?.title}</p>
-              <p className="mt-1 text-sm">This tab is empty. Open a Speed Dial tab to see the start page.</p>
+              <p className="mt-1 text-sm">This tab is a placeholder. Open a Speed Dial tab to see the start page.</p>
             </div>
           </div>
         )}
@@ -982,7 +952,8 @@ function Home() {
             ))}
           </div>
           <div className="mt-2 flex items-center justify-between">
-            <button type="button" onClick={() => { hostPost({ type: 'clearDownloads' }); setDownloads([]) }} className="h-11 rounded-lg bg-gray-200 px-5 text-[16px] transition hover:bg-gray-300 active:scale-95">Clear</button>
+            <button type="button" onClick={() => setDownloads([])} className="h-11 rounded-lg bg-gray-200 px-5 text-[16px] transition hover:bg-gray-300 active:scale-95">Clear</button>
+            <button type="button" onClick={() => say('Downloads page')} className="h-11 rounded-lg bg-gray-200 px-5 text-[16px] transition hover:bg-gray-300 active:scale-95">Show more</button>
           </div>
         </div>
       )}
