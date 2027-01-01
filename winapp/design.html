@@ -5244,4 +5244,41 @@
   </script>
 
 
-<iframe data-snapdom-internal="" aria-hidden="true" style="position: absolute; left: -9999px; top: 0px; width: 0px; height: 0px; border: 0px; visibility: hidden; pointer-events: none;"></iframe><iframe data-snapdom-internal="" aria-hidden="true" style="position: absolute; left: -9999px; top: 0px; width: 0px; height: 0px; border: 0px; visibility: hidden; pointer-events: none;"></iframe><iframe data-snapdom-internal="" aria-hidden="true" style="position: absolute; left: -9999px; top: 0px; width: 0px; height: 0px; border: 0px; visibility: hidden; pointer-events: none;"></iframe></body></html>
+<iframe data-snapdom-internal="" aria-hidden="true" style="position: absolute; left: -9999px; top: 0px; width: 0px; height: 0px; border: 0px; visibility: hidden; pointer-events: none;"></iframe><iframe data-snapdom-internal="" aria-hidden="true" style="position: absolute; left: -9999px; top: 0px; width: 0px; height: 0px; border: 0px; visibility: hidden; pointer-events: none;"></iframe><iframe data-snapdom-internal="" aria-hidden="true" style="position: absolute; left: -9999px; top: 0px; width: 0px; height: 0px; border: 0px; visibility: hidden; pointer-events: none;"></iframe><style id="sd-themes">
+  html[data-sd-theme="winterfest"]{
+    --bg-chrome:#f6f9ff; --bg-omnibox:#e6eefb; --bg-omnibox-hover:#dbe7f8; --bg-viewport:#f8fbff;
+    --border-subtle:#d3e0f2; --border-active-tab:#0ea5e9; --text-primary:#0f172a; --text-secondary:#334155;
+    --text-muted:#64748b; --hover-bg:#e9f2fd; --search-pill-bg:#0ea5e9;
+  }
+  html[data-sd-theme="christmas"]{
+    --bg-chrome:#0f172a; --bg-omnibox:#1e293b; --bg-omnibox-hover:#273449; --bg-viewport:#0b1220;
+    --border-subtle:#334155; --border-active-tab:#ef4444; --text-primary:#f1f5f9; --text-secondary:#cbd5e1;
+    --text-muted:#94a3b8; --hover-bg:#1e293b; --search-pill-bg:#16a34a;
+  }
+  html[data-sd-theme="christmas"] body, html[data-sd-theme="christmas"] .browser-shell{background:#0f172a;color:#f1f5f9}
+  html[data-sd-theme="christmas"] .tab.active{background-color:#1e293b}
+  html[data-sd-theme="christmas"] .omnibox{background-color:#1e293b}
+  html[data-sd-theme="christmas"] .viewport-frame{background:#0b1220}
+  html[data-sd-theme="christmas"] .web-search-box{background-color:#1e293b;border-color:#334155}
+  html[data-sd-theme="christmas"] .side-panel, html[data-sd-theme="christmas"] .easy-setup-panel{background:#0f172a}
+  html[data-sd-theme="christmas"] .fav-tile{background-color:#1e293b;border-color:#334155}
+</style>
+<script id="sd-themes-js">
+(function () {
+  var KEY = 'sd-theme';
+  function apply(theme) {
+    theme = theme || 'classic';
+    if (theme === 'classic') document.documentElement.removeAttribute('data-sd-theme');
+    else document.documentElement.setAttribute('data-sd-theme', theme);
+    try { localStorage.setItem(KEY, theme); } catch (e) {}
+  }
+  try { var saved = localStorage.getItem(KEY); if (saved) apply(saved); } catch (e) {}
+  document.addEventListener('click', function (ev) {
+    var t = ev.target;
+    if (!t || !t.closest) return;
+    var card = t.closest('[data-easy-theme]');
+    if (card) apply(card.getAttribute('data-easy-theme'));
+  }, true);
+})();
+</script>
+</body></html>
