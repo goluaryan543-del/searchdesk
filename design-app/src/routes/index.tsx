@@ -314,6 +314,9 @@ function Home() {
     // inside the desktop app the host loads the page over the frame
     const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
     if (host) {
+      // Keep the URL on its tab so switching away and back restores that page.
+      setTabs((list) => list.map((tab) => (tab.id === active ? { ...tab, kind: 'page', url, title } : tab)))
+      setQ('')
       host.postMessage(JSON.stringify({ type: 'navigate', url, title }))
       return
     }
@@ -376,7 +379,8 @@ function Home() {
     const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
     if (!host) return
     const cur = tabs.find((t) => t.id === active)
-    if (cur && cur.url) host.postMessage(JSON.stringify({ type: 'show', url: cur.url }))
+    setAddr(cur?.url ?? '')
+    if (cur?.url) host.postMessage(JSON.stringify({ type: 'show', url: cur.url }))
     else host.postMessage(JSON.stringify({ type: 'hide' }))
   }, [active, tabs])
 
