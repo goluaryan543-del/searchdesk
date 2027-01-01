@@ -1,0 +1,28 @@
+name: Build new design (web)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install deps
+        working-directory: design-app
+        run: npm install --no-audit --no-fund
+
+      - name: Build
+        working-directory: design-app
+        run: npx vite build
+
+      - name: Show dist
+        working-directory: design-app
+        run: find dist -maxdepth 3 | head -60
