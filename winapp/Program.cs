@@ -12,7 +12,7 @@ namespace SearchDesk
 {
     internal static class Program
     {
-        public const string Version = "8.3.0";
+        public const string Version = "8.3.1";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/new/";
 
         [STAThread]
@@ -26,8 +26,9 @@ namespace SearchDesk
 
     internal sealed class MainForm : Form
     {
-        private readonly WebView2 _chrome = new WebView2();   // the new design (UI)
-        private readonly WebView2 _content = new WebView2();  // the web page, drawn over the design's frame
+        private readonly WebView2 _chrome = new WebView2();
+        private readonly WebView2 _content = new WebView2();
+
         [DllImport("user32.dll")]
         private static extern bool ReleaseCapture();
 
@@ -77,6 +78,7 @@ namespace SearchDesk
                 var cs = _chrome.CoreWebView2.Settings;
                 cs.IsStatusBarEnabled = false;
                 cs.AreDefaultContextMenusEnabled = false;
+                cs.IsWebMessageEnabled = true;
                 _chrome.CoreWebView2.WebMessageReceived += OnChromeMessage;
                 _chrome.CoreWebView2.Navigate(Program.SiteUrl);
 
@@ -114,76 +116,98 @@ namespace SearchDesk
 
         private void OnChromeMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
         {
-            string raw;
-            try { raw = e.TryGetWebMessageAsString(); } catch { return; }
-            if (string.IsNullOrEmpty(raw)) return;
             try
             {
-                using (var doc = JsonDocument.Parse(raw))
+                // Accept both WebView2 string messages and structured JSON messages.
+                using (var envelope = JsonDocument.Parse(e.WebMessageAsJson))
                 {
-                    var root = doc.RootElement;
-                    string type = root.TryGetProperty("type", out var tEl) ? (tEl.GetString() ?? "") : "";
-                    switch (type)
+                    JsonElement root = envelope.RootElement;
+                    JsonDocument nested = null;
+                    if (root.ValueKind == JsonValueKind.String)
                     {
-                        case "rect":
-                            int x = root.GetProperty("x").GetInt32();
-                            int y = root.GetProperty("y").GetInt32();
-                            int w = root.GetProperty("w").GetInt32();
-                            int h = root.GetProperty("h").GetInt32();
-                            _content.Bounds = new Rectangle(x, y, Math.Max(1, w), Math.Max(1, h));
-                            break;
-                        case "navigate":
-                            string url = root.TryGetProperty("url", out var uEl) ? (uEl.GetString() ?? "") : "";
-                            if (url.Length > 0) ShowPage(url);
-                            break;
-                        case "show":
-                            string url2 = root.TryGetProperty("url", out var u2) ? (u2.GetString() ?? "") : "";
-                            if (url2.Length > 0) ShowPage(url2);
-                            break;
-                        case "hide":
-                            _content.Visible = false;
-                            _shownUrl = "";
-                            break;
-                        case "min":
-                            WindowState = FormWindowState.Minimized;
-                            break;
-                        case "max":
-                            ToggleMax();
-                            break;
-                        case "close":
-                            Close();
-                            break;
-                        case "back":
-                            if (_content.Visible && _content.CoreWebView2.CanGoBack) _content.CoreWebView2.GoBack();
-                            break;
-                        case "forward":
-                            if (_content.Visible && _content.CoreWebView2.CanGoForward) _content.CoreWebView2.GoForward();
-                            break;
-                        case "reload":
-                            if (_content.Visible) _content.CoreWebView2.Reload();
-                            break;
-                        case "dragstart":
-                            ReleaseCapture();
-                            SendMessage(Handle, WM_NCLBUTTONDOWN, HTCAPTION, IntPtr.Zero);
-                            break;
+                        nested = JsonDocument.Parse(root.GetString() ?? "");
+                        root = nested.RootElement;
+                    }
+
+                    try
+                    {
+                        if (root.ValueKind != JsonValueKind.Object) return;
+                        string type = root.TryGetProperty("type", out var tEl) && tEl.ValueKind == JsonValueKind.String
+                            ? (tEl.GetString() ?? "") : "";
+
+                        switch (type)
+                        {
+                            case "rect":
+                                int x = root.GetProperty("x").GetInt32();
+                                int y = root.GetProperty("y").GetInt32();
+                                int w = root.GetProperty("w").GetInt32();
+                                int h = root.GetProperty("h").GetInt32();
+                                _content.Bounds = new Rectangle(x, y, Math.Max(1, w), Math.Max(1, h));
+                                break;
+                            case "navigate":
+                            case "show":
+                                string url = root.TryGetProperty("url", out var uEl) ? (uEl.GetString() ?? "") : "";
+                                if (Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+                                    (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+                                    ShowPage(uri.ToString());
+                                break;
+                            case "hide":
+                                _content.Visible = false;
+                                _shownUrl = "";
+                                break;
+                            case "min":
+                                WindowState = FormWindowState.Minimized;
+                                break;
+                            case "max":
+                                ToggleMax();
+                                break;
+                            case "close":
+                                Close();
+                                break;
+                            case "back":
+                                if (_content.Visible && _content.CoreWebView2 != null && _content.CoreWebView2.CanGoBack)
+                                    _content.CoreWebView2.GoBack();
+                                break;
+                            case "forward":
+                                if (_content.Visible && _content.CoreWebView2 != null && _content.CoreWebView2.CanGoForward)
+                                    _content.CoreWebView2.GoForward();
+                                break;
+                            case "reload":
+                                if (_content.Visible && _content.CoreWebView2 != null)
+                                    _content.CoreWebView2.Reload();
+                                break;
+                            case "dragstart":
+                                ReleaseCapture();
+                                SendMessage(Handle, WM_NCLBUTTONDOWN, HTCAPTION, IntPtr.Zero);
+                                break;
+                        }
+                    }
+                    finally
+                    {
+                        nested?.Dispose();
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("SearchDesk WebView message error: " + ex.Message);
+            }
         }
 
         private void ToggleMax()
         {
-            if (!_isMax)
+            if (_isMax || WindowState == FormWindowState.Maximized)
+            {
+                WindowState = FormWindowState.Normal;
+                if (!_restoreBounds.IsEmpty)
+                    Bounds = _restoreBounds;
+                _isMax = false;
+            }
+            else
             {
                 _restoreBounds = Bounds;
                 Bounds = Screen.FromControl(this).WorkingArea;
                 _isMax = true;
-            }
-            else
-            {
-                Bounds = _restoreBounds;
-                _isMax = false;
             }
         }
 
