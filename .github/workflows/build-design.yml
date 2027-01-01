@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,10 +22,25 @@ jobs:
         working-directory: design-app
         run: npm install --no-audit --no-fund
 
-      - name: Build
+      - name: Build (SPA)
         working-directory: design-app
         run: npx vite build
 
       - name: Show dist
         working-directory: design-app
-        run: find dist -maxdepth 3 | head -60
+        run: find dist -maxdepth 3 | head -40
+
+      - name: Publish to docs/new
+        run: |
+          rm -rf docs/new
+          mkdir -p docs/new
+          cp -r design-app/dist/client/. docs/new/
+          find docs/new -maxdepth 2 | head -30
+
+      - name: Commit docs/new
+        run: |
+          git config user.name "goluaryan543-del"
+          git config user.email "goluaryan543-del@users.noreply.github.com"
+          git add docs/new
+          git diff --cached --quiet || git commit -m "design: publish the new design build to docs/new"
+          git push

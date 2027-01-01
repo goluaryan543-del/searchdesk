@@ -13,7 +13,7 @@ const config = defineConfig({
     whop({ disableTanstackDevtools: true }),
     cloudflare({ viteEnvironment: { name: 'ssr' } }),
     tailwindcss(),
-    tanstackStart(),
+    tanstackStart({ spa: { enabled: true } }),
     viteReact(),
   ],
 })
