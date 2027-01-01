@@ -98,38 +98,8 @@ namespace SearchDesk
                 ps.UserAgent = CleanUserAgent;
                 ps.IsStatusBarEnabled = false;
                 ps.AreDefaultContextMenusEnabled = false;
-                _content.CoreWebView2.DownloadStarting += (s, e) =>
-                {
-                    var operation = e.DownloadOperation;
-                    string id = Guid.NewGuid().ToString("N");
-                    string fileName = Path.GetFileName(operation.ResultFilePath);
-                    if (string.IsNullOrWhiteSpace(fileName))
-                    {
-                        try { fileName = Path.GetFileName(new Uri(operation.Uri).LocalPath); } catch { fileName = "download"; }
-                    }
-                    var info = new DownloadInfo { id = id, name = fileName, status = "Downloading", ok = false };
-                    _downloads[id] = info;
-                    SendDownloads();
-                    operation.StateChanged += (sender, args) =>
-                    {
-                        if (operation.State == CoreWebView2DownloadState.Completed)
-                        {
-                            info.status = "Download complete";
-                            info.ok = true;
-                        }
-                        else if (operation.State == CoreWebView2DownloadState.Interrupted)
-                        {
-                            info.status = "Download interrupted";
-                            info.ok = false;
-                        }
-                        else
-                        {
-                            info.status = "Downloading";
-                            info.ok = false;
-                        }
-                        SendDownloads();
-                    };
-                };
+                TrackDownloads(_chrome.CoreWebView2);
+                TrackDownloads(_content.CoreWebView2);
                 _content.CoreWebView2.NewWindowRequested += (s, e) =>
                 {
                     e.Handled = true;
@@ -155,6 +125,42 @@ namespace SearchDesk
                     JsonSerializer.Serialize(new { type = "url", value = url }));
             }
             catch { }
+        }
+
+        private void TrackDownloads(CoreWebView2 core)
+        {
+            core.DownloadStarting += (s, e) =>
+            {
+                var operation = e.DownloadOperation;
+                string id = Guid.NewGuid().ToString("N");
+                string fileName = Path.GetFileName(operation.ResultFilePath);
+                if (string.IsNullOrWhiteSpace(fileName))
+                {
+                    try { fileName = Path.GetFileName(new Uri(operation.Uri).LocalPath); } catch { fileName = "download"; }
+                }
+                var info = new DownloadInfo { id = id, name = fileName, status = "Downloading", ok = false };
+                _downloads[id] = info;
+                SendDownloads();
+                operation.StateChanged += (sender, args) =>
+                {
+                    if (operation.State == CoreWebView2DownloadState.Completed)
+                    {
+                        info.status = "Download complete";
+                        info.ok = true;
+                    }
+                    else if (operation.State == CoreWebView2DownloadState.Interrupted)
+                    {
+                        info.status = "Download interrupted";
+                        info.ok = false;
+                    }
+                    else
+                    {
+                        info.status = "Downloading";
+                        info.ok = false;
+                    }
+                    SendDownloads();
+                };
+            };
         }
 
         private void SendDownloads()
