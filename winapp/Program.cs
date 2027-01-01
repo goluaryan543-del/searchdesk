@@ -138,10 +138,12 @@ namespace SearchDesk
                         switch (type)
                         {
                             case "rect":
-                                int x = root.GetProperty("x").GetInt32();
-                                int y = root.GetProperty("y").GetInt32();
-                                int w = root.GetProperty("w").GetInt32();
-                                int h = root.GetProperty("h").GetInt32();
+                                // React reports CSS pixels; scale to the WinForms device coordinates.
+                                double dpiScale = DeviceDpi / 96.0;
+                                int x = (int)Math.Round(root.GetProperty("x").GetInt32() * dpiScale);
+                                int y = (int)Math.Round(root.GetProperty("y").GetInt32() * dpiScale);
+                                int w = (int)Math.Round(root.GetProperty("w").GetInt32() * dpiScale);
+                                int h = (int)Math.Round(root.GetProperty("h").GetInt32() * dpiScale);
                                 _content.Bounds = new Rectangle(x, y, Math.Max(1, w), Math.Max(1, h));
                                 break;
                             case "navigate":
