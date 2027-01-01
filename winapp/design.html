@@ -3567,8 +3567,13 @@
 
     btnNewTab.addEventListener('click', () => {
       createNewTab('Magic Page');
-      omniboxInput.focus();
-      omniboxInput.select();
+      const startSearch = document.getElementById('web-search-input');
+      if (startSearch) {
+        startSearch.focus();
+      } else {
+        omniboxInput.focus();
+        omniboxInput.select();
+      }
     });
 
     // Window controls
