@@ -353,27 +353,46 @@ function Home() {
 
   const current = tabs.find((t) => t.id === active)
   const frameRef = useRef<HTMLDivElement>(null)
+  const sendRect = useRef<() => void>(() => {})
 
   useEffect(() => {
     const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
     if (!host) return
-    // The host (Nova.exe) places the page WebView2 in device pixels, so the frame
-    // rect has to be sent in device pixels too: CSS px * devicePixelRatio. On a
-    // 125% / 150% display CSS px alone lands the page webview too small and too
-    // high, over the toolbar, with white space below and to the right.
+    // The page is a native WebView2 window sitting on top of this design, so anything
+    // the design draws (sidebar, popups, panels) is hidden behind it unless the host
+    // moves the page out of the way. So send the area the page may cover: the frame
+    // minus every open overlay. Values are device pixels (CSS px * devicePixelRatio).
+    // An empty rect (a full-screen overlay such as the snapshot tool) hides the page.
     const send = () => {
       const el = frameRef.current
       if (!el) return
-      const r = el.getBoundingClientRect()
+      const f = el.getBoundingClientRect()
+      let left = f.left
+      let right = f.right
+      let hidden = false
+      const overlays = document.querySelectorAll<HTMLElement>('[data-nv-overlay], [data-snap="1"]')
+      overlays.forEach((o) => {
+        const r = o.getBoundingClientRect()
+        if (r.width < 2 || r.height < 2) return
+        if (r.right <= f.left + 1 || r.left >= f.right - 1) return
+        if (r.bottom <= f.top + 1 || r.top >= f.bottom - 1) return
+        if (o.dataset.snap === '1' || (r.width >= f.width - 2 && r.height >= f.height - 2)) { hidden = true; return }
+        const fromLeft = r.left - f.left <= f.right - r.right
+        if (fromLeft) left = Math.max(left, Math.min(r.right, f.right))
+        else right = Math.min(right, Math.max(r.left, f.left))
+      })
       const d = window.devicePixelRatio || 1
+      const w = hidden ? 0 : Math.max(0, Math.round((right - left) * d))
+      const h = hidden ? 0 : Math.round(f.height * d)
       host.postMessage(JSON.stringify({
         type: 'rect',
-        x: Math.round(r.left * d),
-        y: Math.round(r.top * d),
-        w: Math.round(r.width * d),
-        h: Math.round(r.height * d),
+        x: Math.round(left * d),
+        y: Math.round(f.top * d),
+        w,
+        h,
       }))
     }
+    sendRect.current = send
     send()
     window.addEventListener('resize', send)
     let ro: ResizeObserver | null = null
@@ -400,10 +419,15 @@ function Home() {
     }
   }, [])
 
-  const popupOpen = menuOpen || extOpen || mediaOpen || dlOpen || snapOpen
+  // Re-send the page rect whenever an overlay opens, closes, moves or resizes, so the
+  // sidebar, popups and panels always stay on top of the page instead of under it.
+  const overlayKey = [panel, setupOpen, openApp, railVisible, menuOpen, extOpen, mediaOpen, dlOpen, snapOpen, sideW, easyW, dlPos.left, dlPos.top, dlPos.width].join('|')
   useEffect(() => {
-    hostPost({ type: 'popup', w: popupOpen ? Math.round(380 * (window.devicePixelRatio || 1)) : 0 })
-  }, [popupOpen])
+    const r1 = requestAnimationFrame(() => sendRect.current())
+    const t1 = setTimeout(() => sendRect.current(), 260)
+    const t2 = setTimeout(() => sendRect.current(), 480)
+    return () => { cancelAnimationFrame(r1); clearTimeout(t1); clearTimeout(t2) }
+  }, [overlayKey])
 
   useEffect(() => {
     const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
@@ -577,6 +601,7 @@ function Home() {
       {showSidebar && (
         <div
           ref={sideRef}
+          data-nv-overlay="side"
           className={`absolute inset-y-0 left-0 z-30 flex ${railVisible ? '' : 'w-3'}`}
           onMouseEnter={() => setRailHover(true)}
           onMouseLeave={() => setRailHover(false)}
@@ -861,7 +886,7 @@ function Home() {
       <AiPanel open={panel === 'ai'} onClose={() => setPanel('none')} accent={T.accent} soft={T.accentSoft} say={say} />
 
       {panel === 'setup' && (
-        <aside ref={easyRef} aria-label="Easy setup" className="anim-right absolute top-0 right-0 bottom-0 z-20 overflow-y-auto rounded-l-2xl bg-white px-[35px] pt-[38px] pb-6 shadow-[-4px_0_24px_rgba(0,0,0,0.12)]" style={{ width: easyW, maxWidth: '100%' }}>
+        <aside ref={easyRef} data-nv-overlay="setup" aria-label="Easy setup" className="anim-right absolute top-0 right-0 bottom-0 z-20 overflow-y-auto rounded-l-2xl bg-white px-[35px] pt-[38px] pb-6 shadow-[-4px_0_24px_rgba(0,0,0,0.12)]" style={{ width: easyW, maxWidth: '100%' }}>
           <ResizeHandle side="left" onStart={(e) => startResize(e, easyW, setEasyW, -1)} />
           <div className="flex items-center justify-between border-b border-gray-200 pb-5">
             <h2 className="text-[28px] font-semibold">Easy setup</h2>
@@ -944,7 +969,7 @@ function Home() {
       <SiteMenu open={menuOpen} onClose={() => setMenuOpen(false)} anchor={menuBtn} accent={T.accent} onSettings={() => setPanel('setup')} say={say} />
 
       {dlOpen && (
-        <div ref={dlRef} role="dialog" aria-label="Downloads" className="anim-pop fixed z-50 rounded-3xl border border-black/5 bg-white/95 p-6 shadow-[0_20px_60px_rgba(0,0,0,0.3)] backdrop-blur-xl" style={{ left: dlPos.left, top: dlPos.top, width: dlPos.width }}>
+        <div ref={dlRef} data-nv-overlay="downloads" role="dialog" aria-label="Downloads" className="anim-pop fixed z-50 rounded-3xl border border-black/5 bg-white/95 p-6 shadow-[0_20px_60px_rgba(0,0,0,0.3)] backdrop-blur-xl" style={{ left: dlPos.left, top: dlPos.top, width: dlPos.width }}>
           <span className="absolute -top-[9px] size-[18px] rotate-45 rounded-sm bg-white" style={{ left: dlPos.arrow }} />
           <h2 className="text-[22px] font-semibold">Downloads</h2>
           <div className="mt-5 divide-y divide-gray-200 border-t border-gray-200">

@@ -41,7 +41,7 @@ export function AiPanel({ open, onClose, accent, soft, say }: { open: boolean; o
   }
 
   return (
-    <div className="shrink-0 overflow-hidden transition-[width] duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)]" style={{ width: open ? 400 : 0 }} aria-hidden={!open} {...(!open ? { inert: true } : {})}>
+    <div data-nv-overlay={open ? "ai" : undefined} className="shrink-0 overflow-hidden transition-[width] duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)]" style={{ width: open ? 400 : 0 }} aria-hidden={!open} {...(!open ? { inert: true } : {})}>
       <aside aria-label="Crawl AI" className={`m-1 ml-1.5 flex h-[calc(100%-8px)] w-[384px] flex-col overflow-hidden rounded-2xl bg-white shadow-[0_2px_16px_rgba(0,0,0,0.12)] transition-[opacity,transform] duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${open ? 'translate-x-0 opacity-100' : 'translate-x-10 opacity-0'}`}>
         <header className="flex items-center justify-between px-4 pt-4 pb-2">
           <div className="flex items-center gap-2.5">

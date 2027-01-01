@@ -55,7 +55,7 @@ export function Popover({ open, onClose, anchor, width = 360, children, label }:
   }, [open, onClose, anchor])
   if (!open) return null
   return (
-    <div ref={ref} role="dialog" aria-label={label} className="anim-pop fixed z-50 rounded-3xl border border-black/5 bg-white/95 p-5 text-gray-900 shadow-[0_20px_60px_rgba(0,0,0,0.3)] backdrop-blur-xl" style={{ left: pos.left, top: pos.top, width: pos.w }}>
+    <div ref={ref} data-nv-overlay={label} role="dialog" aria-label={label} className="anim-pop fixed z-50 rounded-3xl border border-black/5 bg-white/95 p-5 text-gray-900 shadow-[0_20px_60px_rgba(0,0,0,0.3)] backdrop-blur-xl" style={{ left: pos.left, top: pos.top, width: pos.w }}>
       <span className="absolute -top-[9px] size-[18px] rotate-45 rounded-sm bg-white" style={{ left: pos.arrow }} />
       {children}
     </div>

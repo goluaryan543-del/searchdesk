@@ -12,7 +12,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.0.4";
+        public const string Version = "1.0.5";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -45,7 +45,7 @@ namespace Nova
         private string _shownUrl = "";
         private bool _ready;
         private Rectangle _frameRect;
-        private int _popupW;
+        private bool _pageShown;
 
         public MainForm()
         {
@@ -150,8 +150,8 @@ namespace Nova
                             ApplyFrame();
                             break;
                         case "popup":
-                            _popupW = root.TryGetProperty("w", out var wEl) ? wEl.GetInt32() : 0;
-                            ApplyFrame();
+                            // Old protocol: the design now sends the final page rect itself
+                            // (frame minus every open overlay), so nothing to do here.
                             break;
                         case "navigate":
                             string url = root.TryGetProperty("url", out var uEl) ? (uEl.GetString() ?? "") : "";
@@ -162,13 +162,14 @@ namespace Nova
                             if (url2.Length > 0) ShowPage(url2);
                             else
                             {
-                                _content.Visible = true;
-                                _content.BringToFront();
+                                _pageShown = true;
+                                ApplyFrame();
                             }
                             break;
                         case "hide":
-                            _content.Visible = false;
+                            _pageShown = false;
                             _shownUrl = "";
+                            ApplyFrame();
                             break;
                         case "min":
                             WindowState = FormWindowState.Minimized;
@@ -200,10 +201,21 @@ namespace Nova
 
         private void ApplyFrame()
         {
-            if (_frameRect.Width <= 0 || _frameRect.Height <= 0) return;
-            int w = _frameRect.Width - Math.Max(0, _popupW);
-            if (w < 220) w = _frameRect.Width;
-            _content.Bounds = new Rectangle(_frameRect.X, _frameRect.Y, Math.Max(1, w), Math.Max(1, _frameRect.Height));
+            // The page webview only shows while a real page tab is active and the design
+            // gave it room: a zero-size rect means a full-screen overlay (snapshot tool)
+            // is open, so the page hides and the overlay sits on top.
+            bool show = _pageShown && _frameRect.Width > 1 && _frameRect.Height > 1;
+            if (!show)
+            {
+                if (_content.Visible) _content.Visible = false;
+                return;
+            }
+            _content.Bounds = _frameRect;
+            if (!_content.Visible)
+            {
+                _content.Visible = true;
+                _content.BringToFront();
+            }
         }
 
         private void ToggleMax()
@@ -223,13 +235,13 @@ namespace Nova
 
         private void ShowPage(string url)
         {
-            _content.Visible = true;
-            _content.BringToFront();
+            _pageShown = true;
             if (_shownUrl != url)
             {
                 _shownUrl = url;
                 try { _content.CoreWebView2.Navigate(url); } catch { }
             }
+            ApplyFrame();
         }
     }
 }
