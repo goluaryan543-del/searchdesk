@@ -115,13 +115,27 @@ export const INITIAL_EXTS: Ext[] = [
   { id: 'tabs', name: 'Tab Saver', desc: 'Save and restore tab groups', color: '#16a34a', letter: 'T', pinned: false },
   { id: 'grammar', name: 'Write Right', desc: 'Spelling and grammar checks', color: '#e11d48', letter: 'W', pinned: false },
 ]
-export function ExtensionsMenu({ open, onClose, anchor, exts, setExts, accent, say }: { open: boolean; onClose: () => void; anchor: React.RefObject<HTMLElement | null>; exts: Ext[]; setExts: (f: (e: Ext[]) => Ext[]) => void; accent: string; say: (m: string) => void }) {
+export function ExtensionsMenu({ open, onClose, anchor, exts, setExts, accent, say, onInstall }: { open: boolean; onClose: () => void; anchor: React.RefObject<HTMLElement | null>; exts: Ext[]; setExts: (f: (e: Ext[]) => Ext[]) => void; accent: string; say: (m: string) => void; onInstall: (link: string) => void }) {
+  const [link, setLink] = useState('')
   return (
     <Popover open={open} onClose={onClose} anchor={anchor} width={380} label="Extensions">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-xl font-semibold">Extensions</h2>
         <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-sm text-gray-600">{exts.length} installed</span>
       </div>
+      <form
+        onSubmit={(e) => { e.preventDefault(); const v = link.trim(); if (v) { onInstall(v); setLink('') } }}
+        className="mb-3 flex items-center gap-2"
+      >
+        <input
+          value={link}
+          onChange={(e) => setLink(e.target.value)}
+          placeholder="Chrome Web Store link or extension ID"
+          aria-label="Chrome extension link"
+          className="h-10 min-w-0 flex-1 rounded-xl bg-gray-100 px-3 text-[14px] outline-none select-text"
+        />
+        <button type="submit" className="h-10 shrink-0 rounded-xl px-3.5 text-[14px] font-medium text-white transition hover:brightness-110 active:scale-95" style={{ background: accent }}>Download</button>
+      </form>
       {exts.length === 0 && (
         <div className="py-10 text-center">
           <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-gray-100 text-gray-400"><Puzzle className="size-7" /></span>
@@ -146,7 +160,7 @@ export function ExtensionsMenu({ open, onClose, anchor, exts, setExts, accent, s
           </li>
         ))}
       </ul>
-      <button type="button" onClick={() => say('Extensions store is not part of this demo')} className="mt-3 h-11 w-full rounded-xl text-[15px] font-medium text-white transition hover:brightness-110 active:scale-95" style={{ background: accent }}>Get more extensions</button>
+      <button type="button" onClick={() => say('Paste a Chrome Web Store link above and press Download')} className="mt-3 h-11 w-full rounded-xl text-[15px] font-medium text-white transition hover:brightness-110 active:scale-95" style={{ background: accent }}>Get more extensions</button>
     </Popover>
   )
 }

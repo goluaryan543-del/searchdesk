@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -12,7 +13,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.0.6";
+        public const string Version = "1.0.7";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -158,6 +159,11 @@ namespace Nova
                             bool on = root.TryGetProperty("on", out var onEl) && onEl.ValueKind == JsonValueKind.True;
                             SetOverlay(on);
                             break;
+                        case "downloadCrx":
+                            string crxId = root.TryGetProperty("id", out var idEl) ? (idEl.GetString() ?? "") : "";
+                            string crxUrl = root.TryGetProperty("url", out var crxEl) ? (crxEl.GetString() ?? "") : "";
+                            if (crxId.Length > 0 && crxUrl.Length > 0) _ = DownloadCrxAsync(crxId, crxUrl);
+                            break;
                         case "navigate":
                             string url = root.TryGetProperty("url", out var uEl) ? (uEl.GetString() ?? "") : "";
                             if (url.Length > 0) ShowPage(url);
@@ -251,6 +257,40 @@ namespace Nova
                     }
                 }
                 if (gen == _shotGen && _overlayOn) _content.Visible = false;
+            }
+            catch { }
+        }
+
+        // Chrome Web Store extension download: fetch the .crx and save it to the
+        // user's Downloads folder, then tell the design so it can list it.
+        private async Task DownloadCrxAsync(string id, string url)
+        {
+            bool ok = false;
+            string path = "";
+            try
+            {
+                string dir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+                Directory.CreateDirectory(dir);
+                using (var http = new HttpClient())
+                {
+                    http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent",
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+                    byte[] bytes = await http.GetByteArrayAsync(url);
+                    if (bytes != null && bytes.Length > 1000)
+                    {
+                        path = Path.Combine(dir, "extension-" + id + ".crx");
+                        File.WriteAllBytes(path, bytes);
+                        ok = true;
+                    }
+                }
+            }
+            catch { }
+            try
+            {
+                if (_chrome.CoreWebView2 != null)
+                    _chrome.CoreWebView2.PostWebMessageAsJson(
+                        JsonSerializer.Serialize(new { type = "crxResult", ok, id, path }));
             }
             catch { }
         }

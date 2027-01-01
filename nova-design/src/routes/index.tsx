@@ -139,7 +139,7 @@ export const Route = createFileRoute('/')({
   component: Home,
 })
 
-type Tab = { id: number; title: string; kind: 'dial' | 'google' | 'settings' | 'page' }
+type Tab = { id: number; title: string; kind: 'dial' | 'google' | 'settings' | 'page'; url?: string }
 
 // Thin strip kept clear at the left of the page so the sidebar hover zone is reachable.
 const RAIL_STRIP = 12
@@ -189,6 +189,9 @@ function Home() {
   const [exts, setExts] = useState<Ext[]>([])
   const [dragId, setDragId] = useState<number | null>(null)
   const [overId, setOverId] = useState<number | null>(null)
+  const dragRef = useRef<{ id: number; x: number } | null>(null)
+  const overRef = useRef<number | null>(null)
+  const activeRef = useRef(1)
   const mediaBtn = useRef<HTMLButtonElement>(null)
   const extBtn = useRef<HTMLButtonElement>(null)
   const menuBtn = useRef<HTMLButtonElement>(null)
@@ -287,7 +290,7 @@ function Home() {
   const [res, setRes] = useState<{ q: string; items: Result[]; loading: boolean; error?: string } | null>(null)
   async function runSearch(q: string) {
     setRes({ q, items: [], loading: true })
-    setTabs((t) => t.map((x) => (x.id === active ? { ...x, title: q.slice(0, 22), kind: 'page' } : x)))
+    setTabs((t) => t.map((x) => (x.id === active ? { ...x, title: q.slice(0, 22), kind: 'page', url: `${ENGINES[engine].url}${encodeURIComponent(q)}` } : x)))
     if (CSE_ID && engine === 'google') { setRes({ q, items: [], loading: false }); return }
     const r = await searchWeb({ data: { q } })
     setRes({ q, items: r.results, loading: false, error: r.error })
@@ -314,11 +317,18 @@ function Home() {
     const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
     if (host) {
       host.postMessage(JSON.stringify({ type: 'navigate', url, title: t.slice(0, 22) }))
-      setTabs((list) => list.map((x) => (x.id === active ? { ...x, title: t.slice(0, 22), kind: 'page' } : x)))
+      setTabs((list) => list.map((x) => (x.id === active ? { ...x, title: t.slice(0, 22), kind: 'page', url } : x)))
       return
     }
     if (isUrl) window.open(url, '_blank', 'noopener')
     else { visit(t); runSearch(t) }
+  }
+  function installExtension(link: string) {
+    const m = /([a-p]{32})/.exec(link)
+    if (!m) { say('Paste a Chrome Web Store link or the 32-letter extension ID'); return }
+    const id = m[1]
+    hostPost({ type: 'downloadCrx', id, url: `https://clients2.google.com/service/update2/crx?response=redirect&prodversion=131.0&acceptformat=crx2,crx3&x=id%3D${id}%26uc` })
+    say('Downloading extension...')
   }
   function newTab(afterId?: number) {
     const id = nextId.current++
@@ -355,6 +365,7 @@ function Home() {
   }
 
   const current = tabs.find((t) => t.id === active)
+  activeRef.current = active
   const frameRef = useRef<HTMLDivElement>(null)
   const syncRef = useRef<() => void>(() => {})
   const overlayOn = useRef(false)
@@ -452,8 +463,24 @@ function Home() {
     const onMsg = (e: MessageEvent) => {
       let d: unknown = e.data
       if (typeof d === 'string') { try { d = JSON.parse(d) } catch { return } }
-      const m = d as { type?: string; data?: string | null }
-      if (m && m.type === 'pageShot') setPageShot(typeof m.data === 'string' ? m.data : null)
+      const m = d as { type?: string; data?: string | null; value?: string; ok?: boolean; id?: string; path?: string }
+      if (!m) return
+      if (m.type === 'pageShot') { setPageShot(typeof m.data === 'string' ? m.data : null); return }
+      if (m.type === 'url' && typeof m.value === 'string') {
+        const u = m.value
+        setAddr(u)
+        setTabs((list) => list.map((x) => (x.id === activeRef.current ? { ...x, url: u, kind: 'page' } : x)))
+        return
+      }
+      if (m.type === 'crxResult') {
+        if (m.ok && m.id) {
+          const id = m.id
+          setExts((l) => (l.some((x) => x.id === id) ? l : [...l, { id, name: 'Extension ' + id.slice(0, 4), desc: 'Chrome extension downloaded to Downloads', color: '#4f46e5', letter: 'E', pinned: true }]))
+          say('Extension downloaded to Downloads')
+        } else {
+          say('Could not download that extension')
+        }
+      }
     }
     host.addEventListener('message', onMsg)
     return () => { if (host.removeEventListener) host.removeEventListener('message', onMsg) }
@@ -496,7 +523,7 @@ function Home() {
       {/* Top chrome: tab strip + toolbar. Fixed height, never shrinks, never scrolls. */}
       <div className="nv-topbar shrink-0">
       {/* Tab strip */}
-      <div className="flex h-[46px] shrink-0 items-center gap-1 pr-2 pl-2" style={{ background: T.tabs }} onMouseDown={(e) => { if ((e.target as HTMLElement).closest("button")) return; hostPost({ type: "dragstart" }) }}>
+      <div className="flex h-[46px] shrink-0 items-center gap-1 pr-2 pl-2" style={{ background: T.tabs }} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button, [role="tablist"], [role="tab"]')) return; hostPost({ type: "dragstart" }) }}>
         <button type="button" aria-label="Menu" onClick={() => say('Menu')} className="grid size-8 shrink-0 place-items-center rounded-full">
           <span className="grid size-6 place-items-center rounded-full text-[13px] font-bold text-white" style={{ background: T.accent }}>O</span>
         </button>
@@ -506,27 +533,8 @@ function Home() {
             return (
               <div
                 key={t.id}
+                data-tab-id={t.id}
                 className={`relative flex shrink-0 items-center transition-all duration-200 ${dragId === t.id ? 'scale-95 opacity-40' : ''} ${overId === t.id && dragId !== t.id ? 'translate-x-1.5' : ''}`}
-                draggable
-                onDragStart={(e) => { setDragId(t.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(t.id)) }}
-                onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (overId !== t.id) setOverId(t.id) }}
-                onDragLeave={() => setOverId((o) => (o === t.id ? null : o))}
-                onDrop={(e) => {
-                  e.preventDefault()
-                  if (dragId != null && dragId !== t.id) {
-                    setTabs((list) => {
-                      const from = list.findIndex((x) => x.id === dragId)
-                      const to = list.findIndex((x) => x.id === t.id)
-                      const n = [...list]
-                      const [m] = n.splice(from, 1)
-                      n.splice(to, 0, m)
-                      return n
-                    })
-                  }
-                  setDragId(null)
-                  setOverId(null)
-                }}
-                onDragEnd={() => { setDragId(null); setOverId(null) }}
               >
                 <div
                   role="tab"
@@ -534,9 +542,50 @@ function Home() {
                   tabIndex={0}
                   onClick={() => setActive(t.id)}
                   onKeyDown={(e) => e.key === 'Enter' && setActive(t.id)}
+                  onPointerDown={(e) => {
+                    if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return
+                    dragRef.current = { id: t.id, x: e.clientX }
+                    const move = (ev: PointerEvent) => {
+                      const s = dragRef.current
+                      if (!s || s.id !== t.id) return
+                      if (!dragId && Math.abs(ev.clientX - s.x) < 6) return
+                      if (!dragId) setDragId(t.id)
+                      const under = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null
+                      const tabEl = under?.closest('[data-tab-id]') as HTMLElement | null
+                      const id = tabEl ? Number(tabEl.dataset.tabId) : null
+                      if (id != null && id !== overRef.current) { overRef.current = id; setOverId(id) }
+                    }
+                    const up = () => {
+                      window.removeEventListener('pointermove', move)
+                      window.removeEventListener('pointerup', up)
+                      const s = dragRef.current
+                      dragRef.current = null
+                      const target = overRef.current
+                      overRef.current = null
+                      if (s) {
+                        if (target != null && target !== s.id) {
+                          setTabs((list) => {
+                            const from = list.findIndex((x) => x.id === s.id)
+                            const to = list.findIndex((x) => x.id === target)
+                            if (from < 0 || to < 0) return list
+                            const n = [...list]
+                            const [m] = n.splice(from, 1)
+                            n.splice(to, 0, m)
+                            return n
+                          })
+                        } else {
+                          setActive(s.id)
+                        }
+                      }
+                      setDragId(null)
+                      setOverId(null)
+                    }
+                    window.addEventListener('pointermove', move)
+                    window.addEventListener('pointerup', up)
+                  }}
                   className={`group relative flex h-[38px] w-[170px] min-w-[110px] cursor-pointer items-center gap-2 px-3 text-[15px] transition-colors duration-200 ${on ? 'rounded-lg bg-white shadow-sm' : 'rounded-lg hover:bg-white/35'} ${!on && i > 0 && tabs[i - 1]?.id !== active ? 'before:absolute before:left-0 before:h-5 before:w-px before:bg-black/10' : ''}`}
                 >
-                  <TabIcon kind={t.kind} />
+                  <TabIcon tab={t} />
                   <span className="min-w-0 flex-1 truncate">{t.title}</span>
                   {on && (
                     <button type="button" aria-label="Close tab" onClick={(e) => { e.stopPropagation(); closeTab(t.id) }} className="grid size-5 place-items-center rounded hover:bg-black/10">
@@ -998,7 +1047,7 @@ function Home() {
 
       {snapOpen && <SnapshotTool onClose={() => setSnapOpen(false)} accent={T.accent} say={say} />}
       <MediaDownloader open={mediaOpen} onClose={() => setMediaOpen(false)} anchor={mediaBtn} accent={T.accent} onSaved={(n) => say(`Saved ${n}`)} />
-      <ExtensionsMenu open={extOpen} onClose={() => setExtOpen(false)} anchor={extBtn} exts={exts} setExts={setExts} accent={T.accent} say={say} />
+      <ExtensionsMenu open={extOpen} onClose={() => setExtOpen(false)} anchor={extBtn} exts={exts} setExts={setExts} accent={T.accent} say={say} onInstall={installExtension} />
       <SiteMenu open={menuOpen} onClose={() => setMenuOpen(false)} anchor={menuBtn} accent={T.accent} onSettings={() => setPanel('setup')} say={say} />
 
       {dlOpen && (
@@ -1048,10 +1097,24 @@ function ToolBtn({ label, children, onClick, dim, small, className = '' }: { lab
   )
 }
 
-function TabIcon({ kind }: { kind: Tab['kind'] }) {
-  if (kind === 'google') return <GoogleG size={18} />
-  if (kind === 'settings') return <SlidersHorizontal className="size-[18px] shrink-0 text-gray-600" />
-  if (kind === 'page') return <span className="grid size-[18px] shrink-0 place-items-center rounded-full bg-[#c4161c] text-[10px] text-white">●</span>
+function TabIcon({ tab }: { tab: Tab }) {
+  const [bad, setBad] = useState(false)
+  let host = ''
+  try { host = new URL(tab.url || '').hostname } catch { host = '' }
+  if (tab.url && host && !bad) {
+    return (
+      <img
+        src={`https://www.google.com/s2/favicons?sz=64&domain=${host}`}
+        alt=""
+        draggable={false}
+        onError={() => setBad(true)}
+        className="size-[18px] shrink-0 rounded-[4px]"
+      />
+    )
+  }
+  if (tab.kind === 'google') return <GoogleG size={18} />
+  if (tab.kind === 'settings') return <SlidersHorizontal className="size-[18px] shrink-0 text-gray-600" />
+  if (tab.kind === 'page') return <span className="grid size-[18px] shrink-0 place-items-center rounded-full bg-[#c4161c] text-[10px] text-white">●</span>
   return <LayoutGrid className="size-[18px] shrink-0 text-gray-700" />
 }
 
