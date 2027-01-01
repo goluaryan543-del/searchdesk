@@ -6,7 +6,6 @@ import {
   FileAudio,
   FileVideo,
   Info,
-  Layers,
   Lock,
   Pencil,
   Pin,
@@ -136,7 +135,6 @@ export function MediaDownloader({ open, onClose, anchor, accent, onSaved }: { op
   const [scanning, setScanning] = useState(false)
   const [items, setItems] = useState<Media[]>([])
   const [quality, setQuality] = useState<Record<string, string>>({})
-  const [merge, setMerge] = useState(true)
   const [prog, setProg] = useState<Record<string, number>>({})
   const [done, setDone] = useState<Record<string, boolean>>({})
 
@@ -194,13 +192,6 @@ export function MediaDownloader({ open, onClose, anchor, accent, onSaved }: { op
       ) : (
         <>
           <p className="mt-1 text-sm text-gray-500">Found {items.length} real media file{items.length === 1 ? '' : 's'} on this page.</p>
-          <label className="mt-3 flex cursor-pointer items-center justify-between rounded-xl bg-gray-50 px-3.5 py-3 text-[15px]">
-            <span className="flex items-center gap-2"><Layers className="size-4 text-gray-600" />Merge video and audio streams</span>
-            <span className="relative h-6 w-11 rounded-full transition-colors duration-300" style={{ background: merge ? accent : '#d1d5db' }}>
-              <input type="checkbox" checked={merge} onChange={(e) => setMerge(e.target.checked)} className="peer absolute inset-0 cursor-pointer opacity-0" aria-label="Merge streams" />
-              <span className="absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]" style={{ transform: merge ? 'translateX(20px)' : undefined }} />
-            </span>
-          </label>
           <ul className="mt-2 divide-y divide-gray-100">
             {items.map((m, i) => (
               <li key={m.id} className="row-in py-3.5" style={{ animationDelay: `${i * 70}ms` }}>
