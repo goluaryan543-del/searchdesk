@@ -13,7 +13,7 @@ namespace SearchDesk
 {
     internal static class Program
     {
-        public const string Version = "7.2.1";
+        public const string Version = "7.2.2";
 
         [STAThread]
         private static void Main()
