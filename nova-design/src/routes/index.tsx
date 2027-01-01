@@ -357,11 +357,22 @@ function Home() {
   useEffect(() => {
     const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
     if (!host) return
+    // The host (Nova.exe) places the page WebView2 in device pixels, so the frame
+    // rect has to be sent in device pixels too: CSS px * devicePixelRatio. On a
+    // 125% / 150% display CSS px alone lands the page webview too small and too
+    // high, over the toolbar, with white space below and to the right.
     const send = () => {
       const el = frameRef.current
       if (!el) return
       const r = el.getBoundingClientRect()
-      host.postMessage(JSON.stringify({ type: 'rect', x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }))
+      const d = window.devicePixelRatio || 1
+      host.postMessage(JSON.stringify({
+        type: 'rect',
+        x: Math.round(r.left * d),
+        y: Math.round(r.top * d),
+        w: Math.round(r.width * d),
+        h: Math.round(r.height * d),
+      }))
     }
     send()
     window.addEventListener('resize', send)
@@ -371,17 +382,27 @@ function Home() {
       ro = new ResizeObserver(() => send())
       ro.observe(el)
     }
+    // Moving the window to a monitor with another display scale changes the DPR.
+    let mq: MediaQueryList | null = null
+    const onDpr = () => {
+      if (mq) mq.removeEventListener('change', onDpr)
+      send()
+      mq = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
+      mq.addEventListener('change', onDpr)
+    }
+    onDpr()
     const t = setTimeout(send, 300)
     return () => {
       window.removeEventListener('resize', send)
       clearTimeout(t)
       if (ro) ro.disconnect()
+      if (mq) mq.removeEventListener('change', onDpr)
     }
   }, [])
 
   const popupOpen = menuOpen || extOpen || mediaOpen || dlOpen || snapOpen
   useEffect(() => {
-    hostPost({ type: 'popup', w: popupOpen ? 380 : 0 })
+    hostPost({ type: 'popup', w: popupOpen ? Math.round(380 * (window.devicePixelRatio || 1)) : 0 })
   }, [popupOpen])
 
   useEffect(() => {
