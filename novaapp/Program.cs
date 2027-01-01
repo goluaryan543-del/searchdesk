@@ -16,7 +16,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.0.10";
+        public const string Version = "1.1.0";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -54,6 +54,9 @@ namespace Nova
         private bool _overlayOn;
         private int _shotGen;
         private string _sideUrl = "";
+        private string _aiAccount = "";
+        private string _aiToken = "";
+        private string _aiModel = "@cf/meta/llama-3.1-8b-instruct";
 
         public MainForm()
         {
@@ -163,6 +166,7 @@ namespace Nova
                     try { _side.CoreWebView2.Navigate(e.Uri); } catch { }
                 };
 
+                LoadAiConfig();
                 _ready = true;
             }
             catch (Exception ex)
@@ -213,6 +217,29 @@ namespace Nova
                         case "overlay":
                             bool on = root.TryGetProperty("on", out var onEl) && onEl.ValueKind == JsonValueKind.True;
                             SetOverlay(on);
+                            break;
+                        case "aiConfig":
+                            if (root.TryGetProperty("account", out var aiAcc) && aiAcc.ValueKind == JsonValueKind.String) _aiAccount = (aiAcc.GetString() ?? "").Trim();
+                            if (root.TryGetProperty("token", out var aiTok) && aiTok.ValueKind == JsonValueKind.String) _aiToken = (aiTok.GetString() ?? "").Trim();
+                            if (root.TryGetProperty("model", out var aiMod) && aiMod.ValueKind == JsonValueKind.String && (aiMod.GetString() ?? "").Length > 0) _aiModel = aiMod.GetString();
+                            if (root.TryGetProperty("save", out var aiSave) && aiSave.ValueKind == JsonValueKind.True) SaveAiConfig();
+                            PostChrome(new { type = "aiConfig", ok = true, hasKey = _aiToken.Length > 0 && _aiAccount.Length > 0, account = _aiAccount, model = _aiModel, tokenSet = _aiToken.Length > 0 });
+                            break;
+                        case "aiAsk":
+                            {
+                                string askId = root.TryGetProperty("id", out var askEl) ? (askEl.GetString() ?? "") : "";
+                                string msgsJson = root.TryGetProperty("messages", out var msgsEl) ? msgsEl.GetRawText() : "[]";
+                                string toolsJson = root.TryGetProperty("tools", out var toolsEl) ? toolsEl.GetRawText() : "[]";
+                                _ = AiAskAsync(askId, msgsJson, toolsJson);
+                            }
+                            break;
+                        case "aiTool":
+                            {
+                                string toolId = root.TryGetProperty("id", out var tidEl) ? (tidEl.GetString() ?? "") : "";
+                                string toolName = root.TryGetProperty("name", out var tnEl) ? (tnEl.GetString() ?? "") : "";
+                                string toolArgs = root.TryGetProperty("args", out var taEl) ? taEl.GetRawText() : "{}";
+                                _ = AiToolAsync(toolId, toolName, toolArgs);
+                            }
                             break;
                         case "downloadCrx":
                             string crxId = root.TryGetProperty("id", out var idEl) ? (idEl.GetString() ?? "") : "";
@@ -630,6 +657,200 @@ namespace Nova
                 return Convert.FromBase64String(data.Substring(comma + 1));
             }
             catch { return null; }
+        }
+
+        private void PostChrome(object o)
+        {
+            try { if (_chrome.CoreWebView2 != null) _chrome.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(o)); }
+            catch { }
+        }
+
+        private static string Trunc(string s, int n)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            return s.Length <= n ? s : s.Substring(0, n) + "…";
+        }
+
+        private string AiConfigPath
+        {
+            get
+            {
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nova", "ai.json");
+            }
+        }
+
+        private void LoadAiConfig()
+        {
+            try
+            {
+                if (!File.Exists(AiConfigPath)) return;
+                using (var doc = JsonDocument.Parse(File.ReadAllText(AiConfigPath)))
+                {
+                    var r = doc.RootElement;
+                    if (r.TryGetProperty("account", out var a) && a.ValueKind == JsonValueKind.String) _aiAccount = a.GetString() ?? "";
+                    if (r.TryGetProperty("token", out var t) && t.ValueKind == JsonValueKind.String) _aiToken = t.GetString() ?? "";
+                    if (r.TryGetProperty("model", out var m) && m.ValueKind == JsonValueKind.String && (m.GetString() ?? "").Length > 0) _aiModel = m.GetString();
+                }
+            }
+            catch { }
+        }
+
+        private void SaveAiConfig()
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(AiConfigPath);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                File.WriteAllText(AiConfigPath, JsonSerializer.Serialize(new { account = _aiAccount, token = _aiToken, model = _aiModel }));
+            }
+            catch { }
+        }
+
+        // Cloudflare Workers AI, OpenAI-compatible chat completions endpoint.
+        private async Task AiAskAsync(string id, string messagesJson, string toolsJson)
+        {
+            try
+            {
+                if (_aiAccount.Length == 0 || _aiToken.Length == 0)
+                {
+                    PostChrome(new { type = "aiAnswer", id, ok = false, err = "Cloudflare account ID aur API token Crawl AI ki settings me daalna hoga." });
+                    return;
+                }
+                string url = "https://api.cloudflare.com/client/v4/accounts/" + _aiAccount + "/ai/v1/chat/completions";
+                string body = "{\"model\":" + JsonSerializer.Serialize(_aiModel) + ",\"messages\":" + messagesJson
+                    + (toolsJson.Length > 2 ? ",\"tools\":" + toolsJson : "") + "}";
+                using (var http = new HttpClient())
+                {
+                    http.Timeout = TimeSpan.FromSeconds(90);
+                    using (var req = new HttpRequestMessage(HttpMethod.Post, url))
+                    {
+                        req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + _aiToken);
+                        req.Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+                        using (var res = await http.SendAsync(req))
+                        {
+                            string text = await res.Content.ReadAsStringAsync();
+                            if (!res.IsSuccessStatusCode)
+                            {
+                                PostChrome(new { type = "aiAnswer", id, ok = false, err = "Cloudflare " + (int)res.StatusCode + ": " + Trunc(text, 300) });
+                                return;
+                            }
+                            using (var doc = JsonDocument.Parse(text))
+                            {
+                                var msg = doc.RootElement.GetProperty("choices")[0].GetProperty("message");
+                                string content = msg.TryGetProperty("content", out var c) && c.ValueKind == JsonValueKind.String ? (c.GetString() ?? "") : "";
+                                string tc = "[]";
+                                if (msg.TryGetProperty("tool_calls", out var tcEl) && tcEl.ValueKind == JsonValueKind.Array) tc = tcEl.GetRawText();
+                                _chrome.CoreWebView2.PostWebMessageAsJson(
+                                    "{\"type\":\"aiAnswer\",\"id\":" + JsonSerializer.Serialize(id) + ",\"ok\":true,\"content\":" + JsonSerializer.Serialize(content) + ",\"toolCalls\":" + tc + "}");
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                PostChrome(new { type = "aiAnswer", id, ok = false, err = ex.Message });
+            }
+        }
+
+        // Page tools the AI can call: the page lives in this webview, so only the host can act.
+        private async Task AiToolAsync(string id, string name, string argsJson)
+        {
+            bool ok = true;
+            string data = "";
+            try
+            {
+                string a = argsJson ?? "{}";
+                switch (name)
+                {
+                    case "read_page":
+                        {
+                            string js = "(function(){var t=document.body?document.body.innerText:'';t=t.replace(/\\n{3,}/g,'\\n\\n').slice(0,7000);return JSON.stringify({title:document.title,url:location.href,text:t})})()";
+                            string r = await _content.CoreWebView2.ExecuteScriptAsync(js);
+                            data = JsonSerializer.Deserialize<string>(r) ?? "{}";
+                            break;
+                        }
+                    case "click":
+                        {
+                            string js = "(function(a){var el=null;if(a.selector){try{el=document.querySelector(a.selector)}catch(e){}}if(!el&&a.text){var all=document.querySelectorAll('a,button,[role=button],input[type=submit],[role=link],summary,li,div');var t=a.text.toLowerCase();for(var i=0;i<all.length;i++){var e=all[i];var tx=(e.innerText||e.value||e.getAttribute('aria-label')||'').trim().toLowerCase();if(tx&&tx.indexOf(t)>=0&&e.offsetParent!==null){el=e;break}}}if(!el)return JSON.stringify({found:false});el.scrollIntoView({block:'center'});var r=el.getBoundingClientRect();return JSON.stringify({found:true,x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2),label:(el.innerText||el.getAttribute('aria-label')||'').trim().slice(0,60)})})(" + a + ")";
+                            string r = await _content.CoreWebView2.ExecuteScriptAsync(js);
+                            string j = JsonSerializer.Deserialize<string>(r) ?? "{}";
+                            using (var d = JsonDocument.Parse(j))
+                            {
+                                if (d.RootElement.TryGetProperty("found", out var f) && f.ValueKind == JsonValueKind.True)
+                                {
+                                    int x = d.RootElement.GetProperty("x").GetInt32();
+                                    int y = d.RootElement.GetProperty("y").GetInt32();
+                                    string mv = "{\"type\":\"mouseMoved\",\"x\":" + x + ",\"y\":" + y + "}";
+                                    string down = "{\"type\":\"mousePressed\",\"x\":" + x + ",\"y\":" + y + ",\"button\":\"left\",\"clickCount\":1}";
+                                    string up = "{\"type\":\"mouseReleased\",\"x\":" + x + ",\"y\":" + y + ",\"button\":\"left\",\"clickCount\":1}";
+                                    await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", mv);
+                                    await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", down);
+                                    await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", up);
+                                    data = "{\"ok\":true,\"clicked\":" + JsonSerializer.Serialize(d.RootElement.TryGetProperty("label", out var lb) ? (lb.GetString() ?? "") : "") + "}";
+                                }
+                                else { ok = false; data = "{\"ok\":false,\"err\":\"element not found\"}"; }
+                            }
+                            break;
+                        }
+                    case "type":
+                        {
+                            string js = "(function(a){var el=null;if(a.selector){try{el=document.querySelector(a.selector)}catch(e){}}if(!el){var ins=document.querySelectorAll('input:not([type=hidden]),textarea,[contenteditable=true]');for(var i=0;i<ins.length;i++){if(ins[i].offsetParent!==null){el=ins[i];break}}}if(!el)return JSON.stringify({ok:false,err:'input not found'});el.focus();var v=a.text||'';if(el.isContentEditable){el.innerText=v}else{var set=Object.getOwnPropertyDescriptor(el.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value');if(set&&set.set){set.set.call(el,v)}else{el.value=v}}el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));return JSON.stringify({ok:true})})(" + a + ")";
+                            string r = await _content.CoreWebView2.ExecuteScriptAsync(js);
+                            data = JsonSerializer.Deserialize<string>(r) ?? "{}";
+                            if (data.IndexOf("\"ok\":true") < 0) ok = false;
+                            break;
+                        }
+                    case "press_enter":
+                        {
+                            await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", "{\"type\":\"keyDown\",\"key\":\"Enter\",\"code\":\"Enter\",\"windowsVirtualKeyCode\":13}");
+                            await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", "{\"type\":\"keyUp\",\"key\":\"Enter\",\"code\":\"Enter\",\"windowsVirtualKeyCode\":13}");
+                            data = "{\"ok\":true}";
+                            break;
+                        }
+                    case "scroll":
+                        {
+                            string js = "(function(a){var dy=a.dy||600;window.scrollBy(0,dy);return JSON.stringify({ok:true,y:Math.round(window.scrollY)})})(" + a + ")";
+                            string r = await _content.CoreWebView2.ExecuteScriptAsync(js);
+                            data = JsonSerializer.Deserialize<string>(r) ?? "{}";
+                            break;
+                        }
+                    case "navigate":
+                        {
+                            string u = "";
+                            using (var d = JsonDocument.Parse(a)) { if (d.RootElement.TryGetProperty("url", out var uu)) u = uu.GetString() ?? ""; }
+                            if (u.Length == 0) { ok = false; data = "{\"ok\":false,\"err\":\"url missing\"}"; break; }
+                            if (!u.StartsWith("http")) u = "https://" + u;
+                            ShowPage(u);
+                            await Task.Delay(1200);
+                            data = "{\"ok\":true,\"url\":" + JsonSerializer.Serialize(u) + "}";
+                            break;
+                        }
+                    case "back":
+                        if (_content.CoreWebView2.CanGoBack) { _content.CoreWebView2.GoBack(); await Task.Delay(800); data = "{\"ok\":true}"; }
+                        else { ok = false; data = "{\"ok\":false,\"err\":\"no back history\"}"; }
+                        break;
+                    case "forward":
+                        if (_content.CoreWebView2.CanGoForward) { _content.CoreWebView2.GoForward(); await Task.Delay(800); data = "{\"ok\":true}"; }
+                        else { ok = false; data = "{\"ok\":false,\"err\":\"no forward history\"}"; }
+                        break;
+                    case "reload":
+                        _content.CoreWebView2.Reload();
+                        await Task.Delay(1200);
+                        data = "{\"ok\":true}";
+                        break;
+                    default:
+                        ok = false;
+                        data = "{\"ok\":false,\"err\":\"unknown tool\"}";
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                ok = false;
+                data = JsonSerializer.Serialize(new { ok = false, err = ex.Message });
+            }
+            PostChrome(new { type = "aiToolResult", id, name, ok, data });
         }
 
         private void ToggleMax()
