@@ -588,7 +588,7 @@ function Home() {
         <button type="button" aria-label="Menu" onClick={() => say('Menu')} className="grid size-8 shrink-0 place-items-center rounded-full">
           <span className="grid size-6 place-items-center rounded-full text-[13px] font-bold text-white" style={{ background: T.accent }}>O</span>
         </button>
-        <div ref={tablistRef} role="tablist" className="flex min-w-0 flex-1 items-center overflow-hidden py-1 pr-2">
+        <div ref={tablistRef} role="tablist" className="flex min-w-0 flex-1 items-center overflow-x-auto py-1 pr-2 [scrollbar-width:none]">
           {tabs.map((t, i) => {
             const on = t.id === active
             return (
@@ -596,7 +596,7 @@ function Home() {
                 key={t.id}
                 data-tab-id={t.id}
                 style={{ width: tabW }}
-                className={`relative flex shrink items-center transition-all duration-200 ${dragId === t.id ? 'scale-95 opacity-40' : ''} ${overId === t.id && dragId !== t.id ? 'translate-x-1.5' : ''}`}
+                className={`relative flex min-w-0 shrink items-center transition-all duration-200 ${dragId === t.id ? 'scale-95 opacity-40' : ''} ${overId === t.id && dragId !== t.id ? 'translate-x-1.5' : ''}`}
               >
                 <div
                   role="tab"
@@ -645,7 +645,7 @@ function Home() {
                     window.addEventListener('pointermove', move)
                     window.addEventListener('pointerup', up)
                   }}
-                  className={`group relative flex h-[38px] w-full min-w-0 cursor-pointer items-center gap-2 px-3 text-[15px] transition-colors duration-200 ${on ? 'rounded-lg bg-white shadow-sm' : 'rounded-lg hover:bg-white/35'} ${!on && i > 0 && tabs[i - 1]?.id !== active ? 'before:absolute before:left-0 before:h-5 before:w-px before:bg-black/10' : ''}`}
+                  className={`group relative flex h-[38px] w-full min-w-0 cursor-pointer items-center gap-2 overflow-hidden px-3 text-[15px] transition-colors duration-200 ${on ? 'rounded-lg bg-white shadow-sm' : 'rounded-lg hover:bg-white/35'} ${!on && i > 0 && tabs[i - 1]?.id !== active ? 'before:absolute before:left-0 before:h-5 before:w-px before:bg-black/10' : ''}`}
                 >
                   {tabW >= 96 ? (
                     <>
