@@ -1,0 +1,40 @@
+name: Build Nova app (C#)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Publish Nova.exe
+        run: dotnet publish novaapp/Nova.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o novaapp/dist
+
+      - name: Read version
+        id: ver
+        shell: pwsh
+        run: |
+          $m = Select-String -Path novaapp/Program.cs -Pattern 'Version\s*=\s*"([^"]+)"'
+          $v = $m.Matches[0].Groups[1].Value
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "nova-v${{ steps.ver.outputs.version }}"
+          gh release view $tag 2>$null | Out-Null
+          if ($LASTEXITCODE -ne 0) { gh release create $tag --title "Nova $tag" --notes "Nova app build from ${{ github.sha }}" }
+          gh release upload $tag novaapp/dist/Nova.exe --clobber
