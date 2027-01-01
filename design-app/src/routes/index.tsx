@@ -139,6 +139,11 @@ export const Route = createFileRoute('/')({
 
 type Tab = { id: number; title: string; kind: 'dial' | 'google' | 'settings' | 'page'; url?: string }
 
+function hostPost(msg: Record<string, unknown>) {
+  const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
+  if (host) host.postMessage(JSON.stringify(msg))
+}
+
 function Home() {
   const [tabs, setTabs] = useState<Tab[]>([
     { id: 1, title: 'Watch Dune: Part Two', kind: 'page' },
@@ -381,7 +386,7 @@ function Home() {
   return (
     <div className="flex h-screen min-h-[560px] flex-col overflow-hidden text-[#1d1d1f] select-none" style={{ background: T.tabs,  fontFamily: "'Segoe UI', 'Inter', system-ui, sans-serif" }}>
       {/* Tab strip */}
-      <div className="flex h-[46px] shrink-0 items-center gap-1 pr-2 pl-2" style={{ background: T.tabs }}>
+      <div className="flex h-[46px] shrink-0 items-center gap-1 pr-2 pl-2" style={{ background: T.tabs }} onMouseDown={(e) => { if ((e.target as HTMLElement).closest("button")) return; hostPost({ type: "dragstart" }) }}>
         <button type="button" aria-label="Menu" onClick={() => say('Menu')} className="grid size-8 shrink-0 place-items-center rounded-full">
           <span className="grid size-6 place-items-center rounded-full text-[13px] font-bold text-white" style={{ background: T.accent }}>O</span>
         </button>
@@ -441,13 +446,13 @@ function Home() {
           <button type="button" aria-label="Search tabs" onClick={() => say('Search tabs')} className="grid size-9 place-items-center rounded-[10px] bg-black/10 transition hover:bg-black/25 active:scale-90">
             <ScanSearch className="size-5" />
           </button>
-          <button type="button" aria-label="Minimize" onClick={() => say('Minimize')} className="hidden size-9 place-items-center rounded-[10px] bg-black/10 transition hover:bg-black/25 active:scale-90 sm:grid">
+          <button type="button" aria-label="Minimize" onClick={() => hostPost({ type: 'min' })} className="hidden size-9 place-items-center rounded-[10px] bg-black/10 transition hover:bg-black/25 active:scale-90 sm:grid">
             <Minus className="size-5" />
           </button>
-          <button type="button" aria-label="Restore" onClick={() => say('Restore')} className="hidden size-9 place-items-center rounded-[10px] bg-black/10 transition hover:bg-black/25 active:scale-90 sm:grid">
+          <button type="button" aria-label="Restore" onClick={() => hostPost({ type: 'max' })} className="hidden size-9 place-items-center rounded-[10px] bg-black/10 transition hover:bg-black/25 active:scale-90 sm:grid">
             <Square className="size-4" />
           </button>
-          <button type="button" aria-label="Close window" onClick={() => say('Close')} className="hidden size-9 place-items-center rounded-[10px] bg-black/10 transition hover:bg-black/25 active:scale-90 sm:grid">
+          <button type="button" aria-label="Close window" onClick={() => hostPost({ type: 'close' })} className="hidden size-9 place-items-center rounded-[10px] bg-black/10 transition hover:bg-black/25 active:scale-90 sm:grid">
             <X className="size-5" />
           </button>
         </div>
@@ -455,10 +460,10 @@ function Home() {
 
       {/* Toolbar */}
       <div className="flex h-[56px] shrink-0 items-center gap-1.5 bg-white px-2.5 shadow-[0_1px_0_rgba(0,0,0,0.06)]">
-        <ToolBtn label="Back" dim>
+        <ToolBtn label="Back" onClick={() => hostPost({ type: 'back' })}>
           <ArrowLeft className="size-5" />
         </ToolBtn>
-        <ToolBtn label="Forward" dim>
+        <ToolBtn label="Forward" onClick={() => hostPost({ type: 'forward' })}>
           <ArrowRight className="size-5" />
         </ToolBtn>
         <ToolBtn
@@ -466,6 +471,7 @@ function Home() {
           onClick={() => {
             setSpin(true)
             setTimeout(() => setSpin(false), 500)
+            hostPost({ type: 'reload' })
           }}
         >
           <RotateCw className={`size-5 ${spin ? 'animate-spin' : ''}`} />

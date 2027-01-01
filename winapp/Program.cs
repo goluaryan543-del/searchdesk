@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -11,7 +12,7 @@ namespace SearchDesk
 {
     internal static class Program
     {
-        public const string Version = "8.2.0";
+        public const string Version = "8.3.0";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/new/";
 
         [STAThread]
@@ -27,6 +28,17 @@ namespace SearchDesk
     {
         private readonly WebView2 _chrome = new WebView2();   // the new design (UI)
         private readonly WebView2 _content = new WebView2();  // the web page, drawn over the design's frame
+        [DllImport("user32.dll")]
+        private static extern bool ReleaseCapture();
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        private const int WM_NCLBUTTONDOWN = 0xA1;
+        private static readonly IntPtr HTCAPTION = (IntPtr)2;
+        private bool _isMax;
+        private Rectangle _restoreBounds;
+
         private const string CleanUserAgent =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0";
         private string _shownUrl = "";
@@ -35,6 +47,7 @@ namespace SearchDesk
         public MainForm()
         {
             Text = "SearchDesk " + Program.Version;
+            FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
             Size = new Size(1280, 860);
             MinimumSize = new Size(820, 560);
@@ -131,10 +144,47 @@ namespace SearchDesk
                             _content.Visible = false;
                             _shownUrl = "";
                             break;
+                        case "min":
+                            WindowState = FormWindowState.Minimized;
+                            break;
+                        case "max":
+                            ToggleMax();
+                            break;
+                        case "close":
+                            Close();
+                            break;
+                        case "back":
+                            if (_content.Visible && _content.CoreWebView2.CanGoBack) _content.CoreWebView2.GoBack();
+                            break;
+                        case "forward":
+                            if (_content.Visible && _content.CoreWebView2.CanGoForward) _content.CoreWebView2.GoForward();
+                            break;
+                        case "reload":
+                            if (_content.Visible) _content.CoreWebView2.Reload();
+                            break;
+                        case "dragstart":
+                            ReleaseCapture();
+                            SendMessage(Handle, WM_NCLBUTTONDOWN, HTCAPTION, IntPtr.Zero);
+                            break;
                     }
                 }
             }
             catch { }
+        }
+
+        private void ToggleMax()
+        {
+            if (!_isMax)
+            {
+                _restoreBounds = Bounds;
+                Bounds = Screen.FromControl(this).WorkingArea;
+                _isMax = true;
+            }
+            else
+            {
+                Bounds = _restoreBounds;
+                _isMax = false;
+            }
         }
 
         private void ShowPage(string url)
