@@ -85,7 +85,7 @@ namespace Nova
                 cs.IsZoomControlEnabled = false;
                 cs.IsPinchZoomEnabled = false;
                 _chrome.ZoomFactor = 1.0;
-                _chrome.CoreWebView2.ZoomFactorChanged += (s, e) =>
+                _chrome.ZoomFactorChanged += (s, e) =>
                 {
                     try
                     {
