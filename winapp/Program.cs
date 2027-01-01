@@ -12,7 +12,7 @@ namespace SearchDesk
 {
     internal static class Program
     {
-        public const string Version = "8.3.2";
+        public const string Version = "8.3.3";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/new/";
 
         [STAThread]
@@ -144,7 +144,12 @@ namespace SearchDesk
                                 int y = (int)Math.Round(root.GetProperty("y").GetInt32() * dpiScale);
                                 int w = (int)Math.Round(root.GetProperty("w").GetInt32() * dpiScale);
                                 int h = (int)Math.Round(root.GetProperty("h").GetInt32() * dpiScale);
-                                _content.Bounds = new Rectangle(x, y, Math.Max(1, w), Math.Max(1, h));
+                                // Keep the native page WebView to the right of the 48-DIP sidebar rail.
+                                // The page WebView is a separate HWND and otherwise sits above the React
+                                // shell, swallowing hover/click events intended for the sidebar.
+                                int railWidth = (int)Math.Ceiling(48 * dpiScale);
+                                _content.Bounds = new Rectangle(
+                                    x + railWidth, y, Math.Max(1, w - railWidth), Math.Max(1, h));
                                 break;
                             case "navigate":
                             case "show":
