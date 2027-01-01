@@ -226,31 +226,70 @@ export function MediaDownloader({ open, onClose, anchor, accent, onSaved }: { op
   const [prog, setProg] = useState<Record<string, number>>({})
   const [done, setDone] = useState<Record<string, boolean>>({})
 
+  // Real scan: the page lives in the host's WebView2, so ask the host to scan it
+  // (video/audio tags + media network requests) and list what it finds.
   useEffect(() => {
     if (!open) return
     setScanning(true)
     setDone({})
     setProg({})
+    setItems([])
+    const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void; addEventListener?: (t: string, f: (e: MessageEvent) => void) => void; removeEventListener?: (t: string, f: (e: MessageEvent) => void) => void } } }).chrome?.webview
+    if (host) {
+      const onMsg = (e: MessageEvent) => {
+        let d: unknown = e.data
+        if (typeof d === 'string') { try { d = JSON.parse(d) } catch { return } }
+        const m = d as { type?: string; items?: { url: string; kind: string; name?: string }[]; ok?: boolean; name?: string }
+        if (m && m.type === 'mediaList') {
+          const list: Media[] = (m.items || []).map((it, i) => {
+            let nm = it.name || ''
+            if (!nm) { try { nm = decodeURIComponent(it.url.split('/').pop()?.split('?')[0] || '') } catch { nm = '' } }
+            if (!nm) nm = `media-${i + 1}`
+            return { id: 'm' + i, name: nm, kind: it.kind === 'audio' ? 'audio' : 'video', qualities: ['Original'], size: '', url: it.url }
+          })
+          setItems(list)
+          setQuality(Object.fromEntries(list.map((x) => [x.id, x.qualities[0]])))
+          setScanning(false)
+          return
+        }
+        if (m && m.type === 'mediaSaved') {
+          setItems((list) => {
+            const hit = list.find((x) => x.name === m.name)
+            if (hit) {
+              setProg((pp) => ({ ...pp, [hit.id]: 1 }))
+              setDone((dd) => ({ ...dd, [hit.id]: !!m.ok }))
+            }
+            return list
+          })
+          if (m.ok) onSaved(m.name || 'media')
+        }
+      }
+      host.addEventListener?.('message', onMsg)
+      host.postMessage(JSON.stringify({ type: 'scanMedia' }))
+      return () => { host.removeEventListener?.('message', onMsg) }
+    }
+    // No host (opened in a normal browser tab): scan this document instead.
     const t = setTimeout(() => {
       const real: Media[] = []
       document.querySelectorAll<HTMLMediaElement>('video, audio').forEach((m, i) => {
         const url = m.currentSrc || m.src
         if (url) real.push({ id: 'real' + i, name: decodeURIComponent(url.split('/').pop()?.split('?')[0] || `media-${i}`), kind: m.tagName === 'VIDEO' ? 'video' : 'audio', qualities: ['Original'], size: '', url })
       })
-      const demo: Media[] = [
-        { id: 'd1', name: 'sample-clip.webm', kind: 'video', qualities: ['1080p', '720p', '480p'], size: '≈ 0.2 MB', demo: true },
-        { id: 'd2', name: 'sample-tone.wav', kind: 'audio', qualities: ['High', 'Medium'], size: '≈ 0.09 MB', demo: true },
-      ]
-      const list = [...real, ...demo]
-      setItems(list)
-      setQuality(Object.fromEntries(list.map((m) => [m.id, m.qualities[0]])))
+      setItems(real)
+      setQuality(Object.fromEntries(real.map((m) => [m.id, m.qualities[0]])))
       setScanning(false)
-    }, 1500)
+    }, 600)
     return () => clearTimeout(t)
-  }, [open])
+  }, [open, onSaved])
 
   async function start(m: Media) {
-    setProg((p) => ({ ...p, [m.id]: 0.02 }))
+    setProg((p) => ({ ...p, [m.id]: 0.05 }))
+    const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
+    if (host && m.url) {
+      host.postMessage(JSON.stringify({ type: 'downloadMedia', url: m.url, name: m.name }))
+      setProg((p) => ({ ...p, [m.id]: 0.5 }))
+      return
+    }
     try {
       let blob: Blob
       let name = m.name

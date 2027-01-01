@@ -187,11 +187,16 @@ function Home() {
   const [extOpen, setExtOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [exts, setExts] = useState<Ext[]>([])
+  const tablistRef = useRef<HTMLDivElement>(null)
+  const [tabW, setTabW] = useState(170)
   const [dragId, setDragId] = useState<number | null>(null)
   const [overId, setOverId] = useState<number | null>(null)
   const dragRef = useRef<{ id: number; x: number } | null>(null)
   const overRef = useRef<number | null>(null)
   const activeRef = useRef(1)
+  const [canBack, setCanBack] = useState(false)
+  const [canFwd, setCanFwd] = useState(false)
+  const hasHost = typeof window !== 'undefined' && !!(window as unknown as { chrome?: { webview?: unknown } }).chrome?.webview
   const mediaBtn = useRef<HTMLButtonElement>(null)
   const extBtn = useRef<HTMLButtonElement>(null)
   const menuBtn = useRef<HTMLButtonElement>(null)
@@ -447,6 +452,40 @@ function Home() {
     }
   }, [])
 
+  // Sidebar apps run as a real WebView2 laid over this panel (no iframe, so sites
+  // like WhatsApp Web, Instagram and YouTube work). Send its rect while the panel is open.
+  const sideFrameRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const app = openApp ? APPS.find((a) => a.id === openApp) : null
+    const send = () => {
+      const el = sideFrameRef.current
+      if (!app || setupOpen || !el) { hostPost({ type: 'sideApp', url: '', x: 0, y: 0, w: 0, h: 0 }); return }
+      const r = el.getBoundingClientRect()
+      const d = window.devicePixelRatio || 1
+      hostPost({
+        type: 'sideApp',
+        url: app.url,
+        x: Math.round(r.left * d),
+        y: Math.round(r.top * d),
+        w: Math.round(r.width * d),
+        h: Math.round(r.height * d),
+      })
+    }
+    if (!hasHost) return
+    send()
+    let ro: ResizeObserver | null = null
+    const el = sideFrameRef.current
+    if (el && typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(send); ro.observe(el) }
+    window.addEventListener('resize', send)
+    const t = setTimeout(send, 60)
+    return () => {
+      clearTimeout(t)
+      if (ro) ro.disconnect()
+      window.removeEventListener('resize', send)
+      hostPost({ type: 'sideApp', url: '', x: 0, y: 0, w: 0, h: 0 })
+    }
+  }, [openApp, setupOpen, sideW, panelKey, railVisible])
+
   // Re-check overlays whenever one opens, closes, moves or resizes.
   const overlayKey = [panel, setupOpen, openApp, railVisible, menuOpen, extOpen, mediaOpen, dlOpen, snapOpen, sideW, easyW, dlPos.left, dlPos.top, dlPos.width].join('|')
   useEffect(() => {
@@ -456,6 +495,22 @@ function Home() {
     return () => { cancelAnimationFrame(r1); clearTimeout(t1); clearTimeout(t2) }
   }, [overlayKey])
 
+  // Chrome-style tab strip: tabs shrink to fit the strip instead of overlapping.
+  useEffect(() => {
+    const el = tablistRef.current
+    if (!el) return
+    const measure = () => {
+      const n = Math.max(1, tabs.length)
+      const avail = Math.max(120, el.clientWidth - 46)
+      setTabW(Math.max(40, Math.min(170, Math.floor(avail / n) - 2)))
+    }
+    measure()
+    let ro: ResizeObserver | null = null
+    if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(measure); ro.observe(el) }
+    window.addEventListener('resize', measure)
+    return () => { if (ro) ro.disconnect(); window.removeEventListener('resize', measure) }
+  }, [tabs.length])
+
   // The host sends a picture of the live page while an overlay covers it.
   useEffect(() => {
     const host = (window as unknown as { chrome?: { webview?: { addEventListener?: (t: string, f: (e: MessageEvent) => void) => void; removeEventListener?: (t: string, f: (e: MessageEvent) => void) => void } } }).chrome?.webview
@@ -463,12 +518,14 @@ function Home() {
     const onMsg = (e: MessageEvent) => {
       let d: unknown = e.data
       if (typeof d === 'string') { try { d = JSON.parse(d) } catch { return } }
-      const m = d as { type?: string; data?: string | null; value?: string; ok?: boolean; id?: string; path?: string }
+      const m = d as { type?: string; data?: string | null; value?: string; ok?: boolean; id?: string; path?: string; canBack?: boolean; canFwd?: boolean; err?: string }
       if (!m) return
       if (m.type === 'pageShot') { setPageShot(typeof m.data === 'string' ? m.data : null); return }
       if (m.type === 'url' && typeof m.value === 'string') {
         const u = m.value
         setAddr(u)
+        setCanBack(!!m.canBack)
+        setCanFwd(!!m.canFwd)
         setTabs((list) => list.map((x) => (x.id === activeRef.current ? { ...x, url: u, kind: 'page' } : x)))
         return
       }
@@ -478,7 +535,7 @@ function Home() {
           setExts((l) => (l.some((x) => x.id === id) ? l : [...l, { id, name: 'Extension ' + id.slice(0, 4), desc: 'Chrome extension downloaded to Downloads', color: '#4f46e5', letter: 'E', pinned: true }]))
           say('Extension downloaded to Downloads')
         } else {
-          say('Could not download that extension')
+          say(m.err ? `Download failed: ${m.err}` : 'Could not download that extension')
         }
       }
     }
@@ -527,14 +584,15 @@ function Home() {
         <button type="button" aria-label="Menu" onClick={() => say('Menu')} className="grid size-8 shrink-0 place-items-center rounded-full">
           <span className="grid size-6 place-items-center rounded-full text-[13px] font-bold text-white" style={{ background: T.accent }}>O</span>
         </button>
-        <div role="tablist" className="flex min-w-0 items-center overflow-x-auto py-1 pr-2 [scrollbar-width:none]">
+        <div ref={tablistRef} role="tablist" className="flex min-w-0 flex-1 items-center overflow-hidden py-1 pr-2">
           {tabs.map((t, i) => {
             const on = t.id === active
             return (
               <div
                 key={t.id}
                 data-tab-id={t.id}
-                className={`relative flex shrink-0 items-center transition-all duration-200 ${dragId === t.id ? 'scale-95 opacity-40' : ''} ${overId === t.id && dragId !== t.id ? 'translate-x-1.5' : ''}`}
+                style={{ width: tabW }}
+                className={`relative flex shrink items-center transition-all duration-200 ${dragId === t.id ? 'scale-95 opacity-40' : ''} ${overId === t.id && dragId !== t.id ? 'translate-x-1.5' : ''}`}
               >
                 <div
                   role="tab"
@@ -583,12 +641,12 @@ function Home() {
                     window.addEventListener('pointermove', move)
                     window.addEventListener('pointerup', up)
                   }}
-                  className={`group relative flex h-[38px] w-[170px] min-w-[110px] cursor-pointer items-center gap-2 px-3 text-[15px] transition-colors duration-200 ${on ? 'rounded-lg bg-white shadow-sm' : 'rounded-lg hover:bg-white/35'} ${!on && i > 0 && tabs[i - 1]?.id !== active ? 'before:absolute before:left-0 before:h-5 before:w-px before:bg-black/10' : ''}`}
+                  className={`group relative flex h-[38px] w-full min-w-0 cursor-pointer items-center gap-2 px-3 text-[15px] transition-colors duration-200 ${on ? 'rounded-lg bg-white shadow-sm' : 'rounded-lg hover:bg-white/35'} ${!on && i > 0 && tabs[i - 1]?.id !== active ? 'before:absolute before:left-0 before:h-5 before:w-px before:bg-black/10' : ''}`}
                 >
                   <TabIcon tab={t} />
-                  <span className="min-w-0 flex-1 truncate">{t.title}</span>
-                  {on && (
-                    <button type="button" aria-label="Close tab" onClick={(e) => { e.stopPropagation(); closeTab(t.id) }} className="grid size-5 place-items-center rounded hover:bg-black/10">
+                  {tabW >= 96 && <span className="min-w-0 flex-1 truncate">{t.title}</span>}
+                  {on && tabW >= 62 && (
+                    <button type="button" aria-label="Close tab" onClick={(e) => { e.stopPropagation(); closeTab(t.id) }} className="grid size-5 shrink-0 place-items-center rounded hover:bg-black/10">
                       <X className="size-3.5" />
                     </button>
                   )}
@@ -616,10 +674,10 @@ function Home() {
 
       {/* Toolbar */}
       <div className="flex h-[56px] shrink-0 items-center gap-1.5 bg-white px-2.5 shadow-[0_1px_0_rgba(0,0,0,0.06)]">
-        <ToolBtn label="Back" dim={hi <= 0} onClick={() => { hostPost({ type: 'back' }); nav(-1) }}>
+        <ToolBtn label="Back" dim={hasHost ? !canBack : hi <= 0} onClick={() => { if (hasHost) hostPost({ type: 'back' }); else nav(-1) }}>
           <ArrowLeft className="size-5" />
         </ToolBtn>
-        <ToolBtn label="Forward" dim={hi >= hist.length - 1} onClick={() => { hostPost({ type: 'forward' }); nav(1) }}>
+        <ToolBtn label="Forward" dim={hasHost ? !canFwd : hi >= hist.length - 1} onClick={() => { if (hasHost) hostPost({ type: 'forward' }); else nav(1) }}>
           <ArrowRight className="size-5" />
         </ToolBtn>
         <ToolBtn
@@ -807,7 +865,7 @@ function Home() {
             <ResizeHandle side="right" onStart={(e) => startResize(e, sideW, setSideW, 1)} />
             <div className="grid h-[52px] shrink-0 grid-cols-[auto_auto_1fr_auto_auto] items-center gap-1 border-b border-gray-100 px-2.5">
               <span aria-hidden className="grid size-7 cursor-grab place-items-center text-gray-400"><EllipsisVertical className="size-4" /></span>
-              <button type="button" aria-label="Reload" onClick={() => setPanelKey((k) => k + 1)} className="hdr-btn grid size-8 place-items-center rounded-lg text-gray-800"><RotateCw className="size-[18px]" /></button>
+              <button type="button" aria-label="Reload" onClick={() => { if (app && hasHost) hostPost({ type: 'sideReload' }); setPanelKey((k) => k + 1) }} className="hdr-btn grid size-8 place-items-center rounded-lg text-gray-800"><RotateCw className="size-[18px]" /></button>
               <div className="flex min-w-0 items-center justify-center gap-2 px-2 text-[16px] text-gray-900">
                 <Lock className="size-4 shrink-0" />
                 <span className="truncate">{title}</span>
@@ -817,18 +875,16 @@ function Home() {
               ) : <span />}
               <button type="button" aria-label="Close panel" title="Close" onClick={() => setOpenApp(null)} className="hdr-btn grid size-8 place-items-center rounded-lg text-gray-800"><Pin className="size-[18px] rotate-45" /></button>
             </div>
-            <div key={panelKey} className="row-in min-h-0 flex-1 overflow-y-auto p-4 text-[15px] text-gray-600 select-text">
+            <div key={panelKey} className={`row-in min-h-0 flex-1 overflow-y-auto text-[15px] text-gray-600 select-text ${app && hasHost ? 'p-0' : 'p-4'}`}>
               {app && (
-                EMBED[app.id] ? (
-                  <div className="-m-4 flex h-[calc(100%+2rem)] flex-col">
-                    <iframe key={app.id} src={EMBED[app.id]} title={app.label} className="min-h-0 flex-1 border-0 bg-white" allow="clipboard-write; encrypted-media; fullscreen" />
-                    <p className="shrink-0 border-t border-gray-100 bg-gray-50 px-4 py-2.5 text-[13px] text-gray-500">Use <strong>Open tab</strong> for the full {app.label} site.</p>
+                hasHost ? (
+                  <div className="-m-4 h-[calc(100%+2rem)]">
+                    <div ref={sideFrameRef} data-side-app={app.id} className="h-full w-full bg-white" />
                   </div>
                 ) : (
                   <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
                     <AppLogo id={app.id} size={72} />
                     <div className="text-xl font-semibold text-gray-900">{app.label}</div>
-                    <p className="max-w-[260px] text-sm text-gray-500">{app.label} does not allow itself to be shown inside another page, so it opens in its own tab.</p>
                     <a href={app.url} target="_blank" rel="noopener noreferrer" className="rounded-xl px-5 py-2.5 font-medium text-white" style={{ background: T.accent }}>Open {app.label}</a>
                   </div>
                 )

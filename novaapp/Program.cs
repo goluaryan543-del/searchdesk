@@ -4,6 +4,7 @@ using System.IO;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -13,7 +14,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.0.7";
+        public const string Version = "1.0.8";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -30,6 +31,7 @@ namespace Nova
     {
         private readonly WebView2 _chrome = new WebView2();   // the new design (UI)
         private readonly WebView2 _content = new WebView2();  // the web page, drawn over the design's frame
+        private readonly WebView2 _side = new WebView2();     // a sidebar app (real site, no iframe)
         [DllImport("user32.dll")]
         private static extern bool ReleaseCapture();
 
@@ -49,6 +51,7 @@ namespace Nova
         private bool _pageShown;
         private bool _overlayOn;
         private int _shotGen;
+        private string _sideUrl = "";
 
         public MainForm()
         {
@@ -61,8 +64,10 @@ namespace Nova
 
             _chrome.Dock = DockStyle.Fill;
             _content.Visible = false;
+            _side.Visible = false;
             Controls.Add(_chrome);
             Controls.Add(_content);
+            Controls.Add(_side);
 
             Load += async (sender, args) => await InitAsync();
         }
@@ -110,6 +115,36 @@ namespace Nova
                     try { _content.CoreWebView2.Navigate(e.Uri); } catch { }
                 };
                 _content.CoreWebView2.SourceChanged += (s, e) => SendUrl();
+                _content.CoreWebView2.NavigationCompleted += (s, e) => SendUrl();
+                _content.CoreWebView2.DownloadStarting += (s, e) =>
+                {
+                    // A Chrome Web Store install inside the page arrives as a .crx download;
+                    // WebView2 reports "Download interrupted" for it, so cancel it and fetch
+                    // the package ourselves.
+                    try
+                    {
+                        string du = e.DownloadOperation != null ? (e.DownloadOperation.Uri ?? "") : "";
+                        if (du.IndexOf("update2/crx", StringComparison.OrdinalIgnoreCase) >= 0
+                            || du.IndexOf(".crx", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            e.Cancel = true;
+                            string did = CrxIdFromUrl(du);
+                            _ = DownloadCrxAsync(did, "");
+                        }
+                    }
+                    catch { }
+                };
+
+                await _side.EnsureCoreWebView2Async(env);
+                var ss = _side.CoreWebView2.Settings;
+                ss.UserAgent = CleanUserAgent;
+                ss.IsStatusBarEnabled = false;
+                ss.AreDefaultContextMenusEnabled = false;
+                _side.CoreWebView2.NewWindowRequested += (s, e) =>
+                {
+                    e.Handled = true;
+                    try { _side.CoreWebView2.Navigate(e.Uri); } catch { }
+                };
 
                 _ready = true;
             }
@@ -124,9 +159,12 @@ namespace Nova
             try
             {
                 if (!_ready || _chrome.CoreWebView2 == null) return;
-                string url = _content.CoreWebView2.Source ?? "";
+                var cw = _content.CoreWebView2;
+                string url = cw.Source ?? "";
+                bool cb = false, cf = false;
+                try { cb = cw.CanGoBack; cf = cw.CanGoForward; } catch { }
                 _chrome.CoreWebView2.PostWebMessageAsJson(
-                    JsonSerializer.Serialize(new { type = "url", value = url }));
+                    JsonSerializer.Serialize(new { type = "url", value = url, canBack = cb, canFwd = cf }));
             }
             catch { }
         }
@@ -162,7 +200,26 @@ namespace Nova
                         case "downloadCrx":
                             string crxId = root.TryGetProperty("id", out var idEl) ? (idEl.GetString() ?? "") : "";
                             string crxUrl = root.TryGetProperty("url", out var crxEl) ? (crxEl.GetString() ?? "") : "";
-                            if (crxId.Length > 0 && crxUrl.Length > 0) _ = DownloadCrxAsync(crxId, crxUrl);
+                            if (crxId.Length > 0 || crxUrl.Length > 0) _ = DownloadCrxAsync(crxId, crxUrl);
+                            break;
+                        case "scanMedia":
+                            _ = ScanMediaAsync();
+                            break;
+                        case "downloadMedia":
+                            string mUrl = root.TryGetProperty("url", out var mEl) ? (mEl.GetString() ?? "") : "";
+                            string mName = root.TryGetProperty("name", out var nEl) ? (nEl.GetString() ?? "") : "";
+                            if (mUrl.Length > 0) _ = DownloadMediaAsync(mUrl, mName);
+                            break;
+                        case "sideApp":
+                            string sUrl = root.TryGetProperty("url", out var sEl) ? (sEl.GetString() ?? "") : "";
+                            ShowSideApp(sUrl,
+                                root.TryGetProperty("x", out var sx) ? sx.GetInt32() : 0,
+                                root.TryGetProperty("y", out var sy) ? sy.GetInt32() : 0,
+                                root.TryGetProperty("w", out var sw) ? sw.GetInt32() : 0,
+                                root.TryGetProperty("h", out var sh) ? sh.GetInt32() : 0);
+                            break;
+                        case "sideReload":
+                            if (_side.Visible && _side.CoreWebView2 != null) { try { _side.CoreWebView2.Reload(); } catch { } }
                             break;
                         case "navigate":
                             string url = root.TryGetProperty("url", out var uEl) ? (uEl.GetString() ?? "") : "";
@@ -192,13 +249,13 @@ namespace Nova
                             Close();
                             break;
                         case "back":
-                            if (_content.Visible && _content.CoreWebView2.CanGoBack) _content.CoreWebView2.GoBack();
+                            if (_content.CoreWebView2 != null && _content.CoreWebView2.CanGoBack) _content.CoreWebView2.GoBack();
                             break;
                         case "forward":
-                            if (_content.Visible && _content.CoreWebView2.CanGoForward) _content.CoreWebView2.GoForward();
+                            if (_content.CoreWebView2 != null && _content.CoreWebView2.CanGoForward) _content.CoreWebView2.GoForward();
                             break;
                         case "reload":
-                            if (_content.Visible) _content.CoreWebView2.Reload();
+                            if (_content.CoreWebView2 != null) _content.CoreWebView2.Reload();
                             break;
                         case "dragstart":
                             ReleaseCapture();
@@ -261,28 +318,190 @@ namespace Nova
             catch { }
         }
 
-        // Chrome Web Store extension download: fetch the .crx and save it to the
-        // user's Downloads folder, then tell the design so it can list it.
+        private static string CrxIdFromUrl(string url)
+        {
+            try
+            {
+                var m = Regex.Match(url ?? "", "([a-p]{32})");
+                if (m.Success) return m.Value;
+            }
+            catch { }
+            return "";
+        }
+
+        // Chrome Web Store extension download. The old "response=redirect" endpoint now
+        // mostly answers 204/HTML, so ask the update service for XML (response=update_2)
+        // and fetch the package from the codebase URL it returns.
         private async Task DownloadCrxAsync(string id, string url)
         {
             bool ok = false;
             string path = "";
+            string err = "";
             try
             {
+                if (id.Length == 0) id = CrxIdFromUrl(url);
                 string dir = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
                 Directory.CreateDirectory(dir);
                 using (var http = new HttpClient())
                 {
+                    http.Timeout = TimeSpan.FromSeconds(60);
                     http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent",
                         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
-                    byte[] bytes = await http.GetByteArrayAsync(url);
-                    if (bytes != null && bytes.Length > 1000)
+                    string fileUrl = "";
+                    if (id.Length > 0)
                     {
-                        path = Path.Combine(dir, "extension-" + id + ".crx");
-                        File.WriteAllBytes(path, bytes);
-                        ok = true;
+                        try
+                        {
+                            string xmlUrl = "https://clients2.google.com/service/update2/crx?response=update_2&prodversion=131.0.0.0&acceptformat=crx3&x=id%3D" + id + "%26uc";
+                            string xml = await http.GetStringAsync(xmlUrl);
+                            var m = Regex.Match(xml ?? "", "codebase=\"([^\"]+)\"");
+                            if (m.Success) fileUrl = m.Groups[1].Value.Replace("&amp;", "&");
+                        }
+                        catch { }
                     }
+                    if (fileUrl.Length == 0 && url.Length > 0) fileUrl = url;
+                    if (fileUrl.Length > 0)
+                    {
+                        byte[] bytes = await http.GetByteArrayAsync(fileUrl);
+                        if (bytes != null && bytes.Length > 1000)
+                        {
+                            path = Path.Combine(dir, "extension-" + (id.Length > 0 ? id : "nova") + ".crx");
+                            File.WriteAllBytes(path, bytes);
+                            ok = true;
+                        }
+                        else err = "The store returned an empty file";
+                    }
+                    else err = "This extension is not available from the store";
+                }
+            }
+            catch (Exception ex) { err = ex.Message; }
+            try
+            {
+                if (_chrome.CoreWebView2 != null)
+                    _chrome.CoreWebView2.PostWebMessageAsJson(
+                        JsonSerializer.Serialize(new { type = "crxResult", ok, id, path, err }));
+            }
+            catch { }
+        }
+
+        // Sidebar apps: a real WebView2 laid over the sidebar panel, so the app (WhatsApp
+        // Web, Instagram, YouTube...) runs as the real site instead of a blocked iframe.
+        private void ShowSideApp(string url, int x, int y, int w, int h)
+        {
+            try
+            {
+                if (url.Length == 0 || w < 8 || h < 8)
+                {
+                    _side.Visible = false;
+                    _sideUrl = "";
+                    return;
+                }
+                if (_side.CoreWebView2 == null) return;
+                if (_sideUrl != url)
+                {
+                    _sideUrl = url;
+                    _side.CoreWebView2.Navigate(url);
+                }
+                _side.Bounds = new Rectangle(x, y, w, h);
+                if (!_side.Visible) _side.Visible = true;
+                _side.BringToFront();
+            }
+            catch { }
+        }
+
+        private const string MediaScanScript = @"(function(){
+  var out = [], seen = {};
+  function add(u, kind, name){
+    if(!u) return;
+    if(u.indexOf('data:') === 0) return;
+    if(seen[u]) return;
+    seen[u] = 1;
+    out.push({ url: u, kind: kind, name: name || '' });
+  }
+  function kindOf(u){
+    return /\.(mp3|wav|m4a|aac|ogg|oga|flac|opus)(\?|$)/i.test(u) ? 'audio' : 'video';
+  }
+  document.querySelectorAll('video').forEach(function(v){
+    add(v.currentSrc || v.src, 'video', v.getAttribute('title') || '');
+    v.querySelectorAll('source').forEach(function(s){ add(s.src, 'video', ''); });
+  });
+  document.querySelectorAll('audio').forEach(function(a){
+    add(a.currentSrc || a.src, 'audio', a.getAttribute('title') || '');
+    a.querySelectorAll('source').forEach(function(s){ add(s.src, 'audio', ''); });
+  });
+  try {
+    performance.getEntriesByType('resource').forEach(function(e){
+      var u = e.name;
+      if (/\.(mp4|webm|m3u8|mpd|mov|mkv|ts|mp3|wav|m4a|aac|ogg|flac|opus)(\?|$)/i.test(u)) add(u, kindOf(u), '');
+    });
+  } catch (e) {}
+  return JSON.stringify(out.slice(0, 40));
+})()";
+
+        private async Task ScanMediaAsync()
+        {
+            string json = "[]";
+            try
+            {
+                if (_content.CoreWebView2 != null)
+                {
+                    string r = await _content.CoreWebView2.ExecuteScriptAsync(MediaScanScript);
+                    string inner = JsonSerializer.Deserialize<string>(r);
+                    if (!string.IsNullOrEmpty(inner) && inner.TrimStart().StartsWith("[")) json = inner;
+                }
+            }
+            catch { }
+            try
+            {
+                if (_chrome.CoreWebView2 != null)
+                    _chrome.CoreWebView2.PostWebMessageAsJson("{\"type\":\"mediaList\",\"items\":" + json + "}");
+            }
+            catch { }
+        }
+
+        private async Task DownloadMediaAsync(string url, string name)
+        {
+            bool ok = false;
+            string path = "";
+            string saved = "";
+            try
+            {
+                string dir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+                Directory.CreateDirectory(dir);
+                string clean = name;
+                try { clean = Path.GetFileName(clean); } catch { }
+                if (string.IsNullOrWhiteSpace(clean)) clean = "media";
+                clean = string.Concat(clean.Split(Path.GetInvalidFileNameChars()));
+                if (clean.Length == 0) clean = "media";
+                saved = clean;
+
+                byte[] bytes = null;
+                if (url.StartsWith("blob:") || url.StartsWith("data:"))
+                {
+                    // Blob URLs only exist inside the page: let the page read it back.
+                    string js = "(function(){return fetch(" + JsonSerializer.Serialize(url) + ").then(function(r){return r.blob()}).then(function(b){return new Promise(function(res){var fr=new FileReader();fr.onload=function(){res(String(fr.result))};fr.onerror=function(){res('')};fr.readAsDataURL(b)})}).catch(function(){return ''})})()";
+                    string r = await _content.CoreWebView2.ExecuteScriptAsync(js);
+                    string data = JsonSerializer.Deserialize<string>(r) ?? "";
+                    int comma = data.IndexOf(',');
+                    if (comma > 0) bytes = Convert.FromBase64String(data.Substring(comma + 1));
+                }
+                else
+                {
+                    using (var http = new HttpClient())
+                    {
+                        http.Timeout = TimeSpan.FromSeconds(120);
+                        http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", CleanUserAgent);
+                        http.DefaultRequestHeaders.TryAddWithoutValidation("Referer", _content.CoreWebView2 != null ? (_content.CoreWebView2.Source ?? "") : "");
+                        bytes = await http.GetByteArrayAsync(url);
+                    }
+                }
+                if (bytes != null && bytes.Length > 0)
+                {
+                    path = Path.Combine(dir, saved);
+                    File.WriteAllBytes(path, bytes);
+                    ok = true;
                 }
             }
             catch { }
@@ -290,7 +509,7 @@ namespace Nova
             {
                 if (_chrome.CoreWebView2 != null)
                     _chrome.CoreWebView2.PostWebMessageAsJson(
-                        JsonSerializer.Serialize(new { type = "crxResult", ok, id, path }));
+                        JsonSerializer.Serialize(new { type = "mediaSaved", ok, name = saved, path }));
             }
             catch { }
         }
