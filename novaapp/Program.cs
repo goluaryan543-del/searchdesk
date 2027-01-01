@@ -16,7 +16,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.1.0";
+        public const string Version = "1.1.1";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -224,6 +224,9 @@ namespace Nova
                             if (root.TryGetProperty("model", out var aiMod) && aiMod.ValueKind == JsonValueKind.String && (aiMod.GetString() ?? "").Length > 0) _aiModel = aiMod.GetString();
                             if (root.TryGetProperty("save", out var aiSave) && aiSave.ValueKind == JsonValueKind.True) SaveAiConfig();
                             PostChrome(new { type = "aiConfig", ok = true, hasKey = _aiToken.Length > 0 && _aiAccount.Length > 0, account = _aiAccount, model = _aiModel, tokenSet = _aiToken.Length > 0 });
+                            break;
+                        case "aiTest":
+                            _ = AiTestAsync(root.TryGetProperty("id", out var tstEl) ? (tstEl.GetString() ?? "") : "");
                             break;
                         case "aiAsk":
                             {
@@ -706,6 +709,48 @@ namespace Nova
             catch { }
         }
 
+        // Small round-trip to check the saved Account ID + token before chatting.
+        private async Task AiTestAsync(string id)
+        {
+            try
+            {
+                if (_aiAccount.Length == 0 || _aiToken.Length == 0)
+                {
+                    PostChrome(new { type = "aiTest", id, ok = false, err = "Account ID ya API token set nahi hai." });
+                    return;
+                }
+                string url = "https://api.cloudflare.com/client/v4/accounts/" + _aiAccount + "/ai/v1/chat/completions";
+                string body = "{\"model\":" + JsonSerializer.Serialize(_aiModel) + ",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":5}";
+                using (var http = new HttpClient())
+                {
+                    http.Timeout = TimeSpan.FromSeconds(45);
+                    using (var req = new HttpRequestMessage(HttpMethod.Post, url))
+                    {
+                        req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + _aiToken);
+                        req.Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+                        using (var res = await http.SendAsync(req))
+                        {
+                            string text = await res.Content.ReadAsStringAsync();
+                            if (!res.IsSuccessStatusCode)
+                            {
+                                int sc = (int)res.StatusCode;
+                                string hint = sc == 401 || sc == 403
+                                    ? "401 — token galat ya Workers AI permission nahi (API token me permission: Account > Workers AI > Edit)."
+                                    : (sc == 404 ? "404 — Account ID galat hai." : "Cloudflare " + sc + ": " + Trunc(text, 200));
+                                PostChrome(new { type = "aiTest", id, ok = false, err = hint });
+                                return;
+                            }
+                            PostChrome(new { type = "aiTest", id, ok = true, err = "", model = _aiModel });
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                PostChrome(new { type = "aiTest", id, ok = false, err = ex.Message });
+            }
+        }
+
         // Cloudflare Workers AI, OpenAI-compatible chat completions endpoint.
         private async Task AiAskAsync(string id, string messagesJson, string toolsJson)
         {
@@ -731,7 +776,11 @@ namespace Nova
                             string text = await res.Content.ReadAsStringAsync();
                             if (!res.IsSuccessStatusCode)
                             {
-                                PostChrome(new { type = "aiAnswer", id, ok = false, err = "Cloudflare " + (int)res.StatusCode + ": " + Trunc(text, 300) });
+                                int sc = (int)res.StatusCode;
+                                string hint = sc == 401 || sc == 403
+                                    ? "Token galat hai ya usme Workers AI permission nahi hai. Cloudflare me API token banao: permission = Account > Workers AI > Edit (ya Read), aur wahi Account ID daalo jiska token hai."
+                                    : (sc == 404 ? "Account ID galat lag raha hai (404)." : "Cloudflare " + sc + ": " + Trunc(text, 200));
+                                PostChrome(new { type = "aiAnswer", id, ok = false, err = hint });
                                 return;
                             }
                             using (var doc = JsonDocument.Parse(text))

@@ -34,6 +34,7 @@ export function AiPanel({ open, onClose, accent, soft, say }: { open: boolean; o
   const [token, setToken] = useState('')
   const [model, setModel] = useState('@cf/meta/llama-3.1-8b-instruct')
   const [hasKey, setHasKey] = useState(false)
+  const [testMsg, setTestMsg] = useState('')
   const end = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const pending = useRef<Map<string, (v: unknown) => void>>(new Map())
@@ -56,6 +57,11 @@ export function AiPanel({ open, onClose, accent, soft, say }: { open: boolean; o
       if (typeof d === 'string') { try { d = JSON.parse(d) } catch { return } }
       const m = d as { type?: string; id?: string; ok?: boolean; content?: string; toolCalls?: unknown[]; err?: string; hasKey?: boolean; account?: string; model?: string }
       if (!m || !m.type) return
+      if (m.type === 'aiTest') {
+        const t = m as unknown as { ok?: boolean; err?: string; model?: string }
+        setTestMsg(t.ok ? 'Connection OK ✓ (' + (t.model || '') + ')' : 'Error: ' + (t.err || 'test failed'))
+        return
+      }
       if (m.type === 'aiConfig') {
         setHasKey(!!m.hasKey)
         if (m.account) setAccount(m.account)
@@ -166,8 +172,12 @@ export function AiPanel({ open, onClose, accent, soft, say }: { open: boolean; o
             <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="@cf/meta/llama-3.1-8b-instruct" aria-label="Model" className="mb-2 h-9 w-full rounded-lg bg-white px-2.5 text-[13px] outline-none select-text" />
             <div className="flex items-center justify-between">
               <span className={hasKey ? 'text-emerald-600' : 'text-amber-600'}>{hasKey ? 'Key saved' : 'Key nahi hai'}</span>
-              <button type="button" onClick={saveConfig} className="h-8 rounded-lg px-3 text-white" style={{ background: accent }}>Save</button>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={async () => { setTestMsg('Test chal raha hai…'); const r = await call({ type: 'aiTest' }); const t = r as unknown as { ok?: boolean; err?: string; model?: string }; setTestMsg(t.ok ? 'Connection OK ✓ (' + (t.model || '') + ')' : 'Error: ' + (t.err || 'test failed')) }} className="h-8 rounded-lg bg-white px-3 text-gray-700">Test</button>
+                <button type="button" onClick={saveConfig} className="h-8 rounded-lg px-3 text-white" style={{ background: accent }}>Save</button>
+              </div>
             </div>
+            {testMsg && <p className="mt-2 text-[12px] leading-snug text-gray-600">{testMsg}</p>}
           </div>
         )}
 
