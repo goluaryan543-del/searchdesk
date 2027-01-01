@@ -365,9 +365,24 @@ function Home() {
     }
     send()
     window.addEventListener('resize', send)
+    let ro: ResizeObserver | null = null
+    const el = frameRef.current
+    if (el && typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => send())
+      ro.observe(el)
+    }
     const t = setTimeout(send, 300)
-    return () => { window.removeEventListener('resize', send); clearTimeout(t) }
+    return () => {
+      window.removeEventListener('resize', send)
+      clearTimeout(t)
+      if (ro) ro.disconnect()
+    }
   }, [])
+
+  const popupOpen = menuOpen || extOpen || mediaOpen || dlOpen || snapOpen
+  useEffect(() => {
+    hostPost({ type: 'popup', w: popupOpen ? 380 : 0 })
+  }, [popupOpen])
 
   useEffect(() => {
     const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview

@@ -12,7 +12,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.0.1";
+        public const string Version = "1.0.2";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -44,6 +44,8 @@ namespace Nova
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0";
         private string _shownUrl = "";
         private bool _ready;
+        private Rectangle _frameRect;
+        private int _popupW;
 
         public MainForm()
         {
@@ -127,11 +129,16 @@ namespace Nova
                     switch (type)
                     {
                         case "rect":
-                            int x = root.GetProperty("x").GetInt32();
-                            int y = root.GetProperty("y").GetInt32();
-                            int w = root.GetProperty("w").GetInt32();
-                            int h = root.GetProperty("h").GetInt32();
-                            _content.Bounds = new Rectangle(x, y, Math.Max(1, w), Math.Max(1, h));
+                            _frameRect = new Rectangle(
+                                root.GetProperty("x").GetInt32(),
+                                root.GetProperty("y").GetInt32(),
+                                root.GetProperty("w").GetInt32(),
+                                root.GetProperty("h").GetInt32());
+                            ApplyFrame();
+                            break;
+                        case "popup":
+                            _popupW = root.TryGetProperty("w", out var wEl) ? wEl.GetInt32() : 0;
+                            ApplyFrame();
                             break;
                         case "navigate":
                             string url = root.TryGetProperty("url", out var uEl) ? (uEl.GetString() ?? "") : "";
@@ -176,6 +183,14 @@ namespace Nova
                 }
             }
             catch { }
+        }
+
+        private void ApplyFrame()
+        {
+            if (_frameRect.Width <= 0 || _frameRect.Height <= 0) return;
+            int w = _frameRect.Width - Math.Max(0, _popupW);
+            if (w < 220) w = _frameRect.Width;
+            _content.Bounds = new Rectangle(_frameRect.X, _frameRect.Y, Math.Max(1, w), Math.Max(1, _frameRect.Height));
         }
 
         private void ToggleMax()
