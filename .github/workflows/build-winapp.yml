@@ -34,7 +34,38 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $ErrorActionPreference = "Stop"
           $tag = "v${{ steps.ver.outputs.version }}"
           gh release view $tag 2>$null | Out-Null
-          if ($LASTEXITCODE -ne 0) { gh release create $tag --title "SearchDesk $tag" --notes "Auto build from ${{ github.sha }}" }
-          gh release upload $tag winapp/dist/SearchDesk.exe --clobber
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --title "SearchDesk $tag" --notes "Auto build from ${{ github.sha }}"
+            if ($LASTEXITCODE -ne 0) { throw "Could not create GitHub release $tag" }
+          }
+
+          $file = "winapp/dist/SearchDesk.exe"
+          $localSize = (Get-Item $file).Length
+          $uploaded = $false
+
+          # GitHub may return a transient 404 after accepting the asset upload.
+          # Verify the published asset and its size before deciding the step failed.
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            gh release upload $tag $file --clobber
+            $uploadExit = $LASTEXITCODE
+
+            Start-Sleep -Seconds 3
+            $assetsJson = gh release view $tag --json assets
+            if ($LASTEXITCODE -eq 0) {
+              $release = $assetsJson | ConvertFrom-Json
+              $asset = $release.assets | Where-Object { $_.name -eq "SearchDesk.exe" } | Select-Object -First 1
+              if ($null -ne $asset -and [int64]$asset.size -eq [int64]$localSize) {
+                Write-Host "Verified SearchDesk.exe release asset ($localSize bytes)."
+                $uploaded = $true
+                break
+              }
+            }
+
+            Write-Warning "Release asset not verified after upload attempt $attempt (exit $uploadExit)."
+            Start-Sleep -Seconds 5
+          }
+
+          if (-not $uploaded) { throw "SearchDesk.exe could not be verified on release $tag" }
