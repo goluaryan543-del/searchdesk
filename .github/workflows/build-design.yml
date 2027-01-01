@@ -8,6 +8,11 @@ on:
 permissions:
   contents: write
 
+# Prevent overlapping design publishes from racing to update docs/new.
+concurrency:
+  group: publish-new-design
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -44,4 +49,7 @@ jobs:
           git config user.email "goluaryan543-del@users.noreply.github.com"
           git add docs/new
           git diff --cached --quiet || git commit -m "design: publish the new design build to docs/new"
+          # Rebase the generated publish commit on the latest main before pushing.
+          git fetch origin main
+          git rebase origin/main
           git push
