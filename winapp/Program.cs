@@ -305,18 +305,14 @@ namespace SearchDesk
 
         private void ShowPage(string url)
         {
+            bool changed = !string.Equals(_shownUrl, url, StringComparison.OrdinalIgnoreCase);
             _overlayActive = false;
             _overlayKeepPage = false;
             _shownUrl = url;
             ApplyPageBounds();
-            if (_shownUrl == url)
+            if (changed)
             {
-                try
-                {
-                    if (!string.Equals(_content.CoreWebView2.Source, url, StringComparison.OrdinalIgnoreCase))
-                        _content.CoreWebView2.Navigate(url);
-                }
-                catch { }
+                try { _content.CoreWebView2.Navigate(url); } catch { }
             }
         }
 
