@@ -12,7 +12,7 @@ namespace SearchDesk
 {
     internal static class Program
     {
-        public const string Version = "8.3.1";
+        public const string Version = "8.3.2";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/new/";
 
         [STAThread]
@@ -156,6 +156,19 @@ namespace SearchDesk
                             case "hide":
                                 _content.Visible = false;
                                 _shownUrl = "";
+                                break;
+                            case "overlay":
+                                bool overlayOpen = root.TryGetProperty("open", out var openEl) &&
+                                    openEl.ValueKind == JsonValueKind.True;
+                                if (overlayOpen)
+                                {
+                                    _content.Visible = false;
+                                }
+                                else if (!string.IsNullOrWhiteSpace(_shownUrl))
+                                {
+                                    _content.Visible = true;
+                                    _content.BringToFront();
+                                }
                                 break;
                             case "min":
                                 WindowState = FormWindowState.Minimized;
