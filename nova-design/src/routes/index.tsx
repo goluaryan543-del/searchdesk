@@ -479,9 +479,11 @@ function Home() {
     const el = sideFrameRef.current
     if (el && typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(send); ro.observe(el) }
     window.addEventListener('resize', send)
-    const t = setTimeout(send, 60)
+    // The panel slides/scales in (panel-open + row-in animations), so a rect measured
+    // early is shifted: re-send once the animation has finished.
+    const timers = [60, 180, 360, 520].map((ms) => setTimeout(send, ms))
     return () => {
-      clearTimeout(t)
+      timers.forEach(clearTimeout)
       if (ro) ro.disconnect()
       window.removeEventListener('resize', send)
       hostPost({ type: 'sideApp', url: '', x: 0, y: 0, w: 0, h: 0 })
@@ -520,7 +522,7 @@ function Home() {
     const onMsg = (e: MessageEvent) => {
       let d: unknown = e.data
       if (typeof d === 'string') { try { d = JSON.parse(d) } catch { return } }
-      const m = d as { type?: string; data?: string | null; value?: string; ok?: boolean; id?: string; path?: string; canBack?: boolean; canFwd?: boolean; err?: string }
+      const m = d as { type?: string; data?: string | null; value?: string; ok?: boolean; id?: string; path?: string; name?: string; canBack?: boolean; canFwd?: boolean; err?: string }
       if (!m) return
       if (m.type === 'pageShot') { setPageShot(typeof m.data === 'string' ? m.data : null); return }
       if (m.type === 'url' && typeof m.value === 'string') {
@@ -534,10 +536,12 @@ function Home() {
       if (m.type === 'crxStart') { setCrxBusy(true); return }
       if (m.type === 'crxResult') {
         setCrxBusy(false)
+        const nm = (m.name && m.name.trim()) || (m.id ? 'Extension ' + m.id.slice(0, 4) : 'Extension')
         if (m.ok && m.id) {
           const id = m.id
-          setExts((l) => (l.some((x) => x.id === id) ? l : [...l, { id, name: 'Extension ' + id.slice(0, 4), desc: 'Chrome extension downloaded to Downloads', color: '#4f46e5', letter: 'E', pinned: true }]))
-          say('Extension downloaded to Downloads')
+          setExts((l) => (l.some((x) => x.id === id) ? l : [...l, { id, name: nm, desc: 'Chrome extension saved in Downloads', color: '#4f46e5', letter: (nm[0] || 'E').toUpperCase(), pinned: true }]))
+          setDownloads((d) => [{ id: Date.now(), name: nm + '.crx', status: 'Completed', ok: true }, ...d])
+          say('Extension saved: ' + nm + '.crx')
         } else {
           say(m.err ? `Download failed: ${m.err}` : 'Could not download that extension')
         }

@@ -1,7 +1,9 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.IO.Compression;
 using System.Net.Http;
+using Microsoft.Win32;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -14,7 +16,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.0.9";
+        public const string Version = "1.0.10";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -140,9 +142,7 @@ namespace Nova
                         }
                         else
                         {
-                            string dir = Path.Combine(
-                                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-                            Directory.CreateDirectory(dir);
+                            string dir = DownloadsDir();
                             string name = Path.GetFileName(dfile);
                             if (string.IsNullOrWhiteSpace(name)) name = "download";
                             e.ResultFilePath = Path.Combine(dir, name);
@@ -335,6 +335,66 @@ namespace Nova
             catch { }
         }
 
+        // The real Downloads folder (it can be redirected, e.g. to OneDrive).
+        private static string DownloadsDir()
+        {
+            try
+            {
+                using (var key = Registry.CurrentUser.OpenSubKey(
+                    @"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"))
+                {
+                    string v = key != null ? key.GetValue("{374DE290-123F-4565-9164-39C4925E467B}") as string : null;
+                    if (!string.IsNullOrEmpty(v))
+                    {
+                        string p = Environment.ExpandEnvironmentVariables(v);
+                        if (p.Length > 0)
+                        {
+                            Directory.CreateDirectory(p);
+                            return p;
+                        }
+                    }
+                }
+            }
+            catch { }
+            string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            Directory.CreateDirectory(d);
+            return d;
+        }
+
+        // The extension name lives in manifest.json inside the CRX (a zip after a small header).
+        private static string CrxName(byte[] bytes)
+        {
+            try
+            {
+                int idx = -1;
+                int limit = Math.Min(bytes.Length - 4, 8192);
+                for (int i = 0; i < limit; i++)
+                {
+                    if (bytes[i] == 0x50 && bytes[i + 1] == 0x4B && bytes[i + 2] == 0x03 && bytes[i + 3] == 0x04) { idx = i; break; }
+                }
+                if (idx < 0) return "";
+                using (var ms = new MemoryStream(bytes, idx, bytes.Length - idx))
+                using (var zip = new ZipArchive(ms, ZipArchiveMode.Read))
+                {
+                    var entry = zip.GetEntry("manifest.json");
+                    if (entry == null) return "";
+                    using (var sr = new StreamReader(entry.Open()))
+                    {
+                        string json = sr.ReadToEnd();
+                        var m = Regex.Match(json, "\"name\"\\s*:\\s*\"([^\"]+)\"");
+                        if (m.Success)
+                        {
+                            string nm = m.Groups[1].Value;
+                            if (nm.StartsWith("__MSG_")) return "";
+                            return nm.Length > 40 ? nm.Substring(0, 40) : nm;
+                        }
+                    }
+                }
+            }
+            catch { }
+            return "";
+        }
+
         private static string CrxIdFromUrl(string url)
         {
             try
@@ -354,6 +414,7 @@ namespace Nova
             bool ok = false;
             string path = "";
             string err = "";
+            string crxName = "";
             try
             {
                 if (id.Length == 0) id = CrxIdFromUrl(url);
@@ -363,9 +424,7 @@ namespace Nova
                         _chrome.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "crxStart", id }));
                 }
                 catch { }
-                string dir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-                Directory.CreateDirectory(dir);
+                string dir = DownloadsDir();
                 using (var http = new HttpClient())
                 {
                     http.Timeout = TimeSpan.FromSeconds(90);
@@ -403,8 +462,12 @@ namespace Nova
                         byte[] bytes = await http.GetByteArrayAsync(fileUrl);
                         if (bytes != null && bytes.Length > 1000)
                         {
-                            path = Path.Combine(dir, "extension-" + (id.Length > 0 ? id : "nova") + ".crx");
+                            string nm = CrxName(bytes);
+                            string safe = string.Concat(nm.Split(Path.GetInvalidFileNameChars()));
+                            if (string.IsNullOrWhiteSpace(safe)) safe = "extension-" + (id.Length > 0 ? id : "nova");
+                            path = Path.Combine(dir, safe + ".crx");
                             File.WriteAllBytes(path, bytes);
+                            crxName = nm.Length > 0 ? nm : safe;
                             ok = true;
                         }
                         else err = "The store returned an empty file";
@@ -417,7 +480,7 @@ namespace Nova
             {
                 if (_chrome.CoreWebView2 != null)
                     _chrome.CoreWebView2.PostWebMessageAsJson(
-                        JsonSerializer.Serialize(new { type = "crxResult", ok, id, path, err }));
+                        JsonSerializer.Serialize(new { type = "crxResult", ok, id, path, err, name = crxName }));
             }
             catch { }
         }
@@ -502,11 +565,10 @@ namespace Nova
             bool ok = false;
             string path = "";
             string saved = "";
+            string err = "";
             try
             {
-                string dir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-                Directory.CreateDirectory(dir);
+                string dir = DownloadsDir();
                 string clean = name;
                 try { clean = Path.GetFileName(clean); } catch { }
                 if (string.IsNullOrWhiteSpace(clean)) clean = "media";
@@ -518,21 +580,24 @@ namespace Nova
                 if (url.StartsWith("blob:") || url.StartsWith("data:"))
                 {
                     // Blob URLs only exist inside the page: let the page read it back.
-                    string js = "(function(){return fetch(" + JsonSerializer.Serialize(url) + ").then(function(r){return r.blob()}).then(function(b){return new Promise(function(res){var fr=new FileReader();fr.onload=function(){res(String(fr.result))};fr.onerror=function(){res('')};fr.readAsDataURL(b)})}).catch(function(){return ''})})()";
-                    string r = await _content.CoreWebView2.ExecuteScriptAsync(js);
-                    string data = JsonSerializer.Deserialize<string>(r) ?? "";
-                    int comma = data.IndexOf(',');
-                    if (comma > 0) bytes = Convert.FromBase64String(data.Substring(comma + 1));
+                    bytes = await FetchInPageAsync(url);
                 }
                 else
                 {
-                    using (var http = new HttpClient())
+                    try
                     {
-                        http.Timeout = TimeSpan.FromSeconds(120);
-                        http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", CleanUserAgent);
-                        http.DefaultRequestHeaders.TryAddWithoutValidation("Referer", _content.CoreWebView2 != null ? (_content.CoreWebView2.Source ?? "") : "");
-                        bytes = await http.GetByteArrayAsync(url);
+                        using (var http = new HttpClient())
+                        {
+                            http.Timeout = TimeSpan.FromSeconds(180);
+                            http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", CleanUserAgent);
+                            http.DefaultRequestHeaders.TryAddWithoutValidation("Referer", _content.CoreWebView2 != null ? (_content.CoreWebView2.Source ?? "") : "");
+                            bytes = await http.GetByteArrayAsync(url);
+                        }
                     }
+                    catch { bytes = null; }
+                    // Video URLs (googlevideo, CDNs) often refuse a bare request; let the page
+                    // fetch it with its own cookies and origin as a second try.
+                    if (bytes == null || bytes.Length < 1000) bytes = await FetchInPageAsync(url);
                 }
                 if (bytes != null && bytes.Length > 0)
                 {
@@ -541,14 +606,30 @@ namespace Nova
                     ok = true;
                 }
             }
-            catch { }
+            catch (Exception ex) { err = ex.Message; }
             try
             {
                 if (_chrome.CoreWebView2 != null)
                     _chrome.CoreWebView2.PostWebMessageAsJson(
-                        JsonSerializer.Serialize(new { type = "mediaSaved", ok, name = saved, path }));
+                        JsonSerializer.Serialize(new { type = "mediaSaved", ok, name = saved, path, err }));
             }
             catch { }
+        }
+
+        // Read a media URL through the page itself (cookies, referer, blob URLs).
+        private async Task<byte[]> FetchInPageAsync(string url)
+        {
+            try
+            {
+                if (_content.CoreWebView2 == null) return null;
+                string js = "(function(){return fetch(" + JsonSerializer.Serialize(url) + ").then(function(r){if(!r.ok)return '';return r.blob()}).then(function(b){if(!b)return '';return new Promise(function(res){var fr=new FileReader();fr.onload=function(){res(String(fr.result))};fr.onerror=function(){res('')};fr.readAsDataURL(b)})}).catch(function(){return ''})})()";
+                string r = await _content.CoreWebView2.ExecuteScriptAsync(js);
+                string data = JsonSerializer.Deserialize<string>(r) ?? "";
+                int comma = data.IndexOf(',');
+                if (comma <= 0) return null;
+                return Convert.FromBase64String(data.Substring(comma + 1));
+            }
+            catch { return null; }
         }
 
         private void ToggleMax()
