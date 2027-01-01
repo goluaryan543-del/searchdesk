@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -12,7 +13,7 @@ namespace SearchDesk
 {
     internal static class Program
     {
-        public const string Version = "8.3.3";
+        public const string Version = "8.3.4";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/new/";
 
         [STAThread]
@@ -44,6 +45,16 @@ namespace SearchDesk
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0";
         private string _shownUrl = "";
         private bool _ready;
+        private Rectangle _pageBounds = Rectangle.Empty;
+        private readonly Dictionary<string, DownloadInfo> _downloads = new Dictionary<string, DownloadInfo>();
+
+        private sealed class DownloadInfo
+        {
+            public string id { get; set; }
+            public string name { get; set; }
+            public string status { get; set; }
+            public bool ok { get; set; }
+        }
 
         public MainForm()
         {
@@ -87,6 +98,38 @@ namespace SearchDesk
                 ps.UserAgent = CleanUserAgent;
                 ps.IsStatusBarEnabled = false;
                 ps.AreDefaultContextMenusEnabled = false;
+                _content.CoreWebView2.DownloadStarting += (s, e) =>
+                {
+                    var operation = e.DownloadOperation;
+                    string id = Guid.NewGuid().ToString("N");
+                    string fileName = Path.GetFileName(operation.ResultFilePath);
+                    if (string.IsNullOrWhiteSpace(fileName))
+                    {
+                        try { fileName = Path.GetFileName(new Uri(operation.Uri).LocalPath); } catch { fileName = "download"; }
+                    }
+                    var info = new DownloadInfo { id = id, name = fileName, status = "Downloading", ok = false };
+                    _downloads[id] = info;
+                    SendDownloads();
+                    operation.StateChanged += (sender, args) =>
+                    {
+                        if (operation.State == CoreWebView2DownloadState.Completed)
+                        {
+                            info.status = "Download complete";
+                            info.ok = true;
+                        }
+                        else if (operation.State == CoreWebView2DownloadState.Interrupted)
+                        {
+                            info.status = "Download interrupted";
+                            info.ok = false;
+                        }
+                        else
+                        {
+                            info.status = "Downloading";
+                            info.ok = false;
+                        }
+                        SendDownloads();
+                    };
+                };
                 _content.CoreWebView2.NewWindowRequested += (s, e) =>
                 {
                     e.Handled = true;
@@ -110,6 +153,17 @@ namespace SearchDesk
                 string url = _content.CoreWebView2.Source ?? "";
                 _chrome.CoreWebView2.PostWebMessageAsJson(
                     JsonSerializer.Serialize(new { type = "url", value = url }));
+            }
+            catch { }
+        }
+
+        private void SendDownloads()
+        {
+            try
+            {
+                if (!_ready || _chrome.CoreWebView2 == null) return;
+                _chrome.CoreWebView2.PostWebMessageAsJson(
+                    JsonSerializer.Serialize(new { type = "downloads", items = new List<DownloadInfo>(_downloads.Values) }));
             }
             catch { }
         }
@@ -148,8 +202,9 @@ namespace SearchDesk
                                 // The page WebView is a separate HWND and otherwise sits above the React
                                 // shell, swallowing hover/click events intended for the sidebar.
                                 int railWidth = (int)Math.Ceiling(48 * dpiScale);
-                                _content.Bounds = new Rectangle(
+                                _pageBounds = new Rectangle(
                                     x + railWidth, y, Math.Max(1, w - railWidth), Math.Max(1, h));
+                                _content.Bounds = _pageBounds;
                                 break;
                             case "navigate":
                             case "show":
@@ -165,12 +220,28 @@ namespace SearchDesk
                             case "overlay":
                                 bool overlayOpen = root.TryGetProperty("open", out var openEl) &&
                                     openEl.ValueKind == JsonValueKind.True;
-                                if (overlayOpen)
+                                bool keepPage = root.TryGetProperty("keepPage", out var keepEl) &&
+                                    keepEl.ValueKind == JsonValueKind.True;
+                                if (overlayOpen && keepPage && !_pageBounds.IsEmpty)
+                                {
+                                    // Keep the real page visible below the Downloads popover.
+                                    // Hiding the native WebView exposes an iframe fallback, which
+                                    // Google and many other sites correctly refuse to embed.
+                                    double scale = DeviceDpi / 96.0;
+                                    int clipTop = root.TryGetProperty("clipTop", out var clipEl) && clipEl.TryGetInt32(out var clipValue)
+                                        ? (int)Math.Ceiling(clipValue * scale) : _pageBounds.Top;
+                                    int top = Math.Max(_pageBounds.Top, Math.Min(_pageBounds.Bottom - 1, clipTop));
+                                    _content.Bounds = new Rectangle(_pageBounds.X, top, _pageBounds.Width, Math.Max(1, _pageBounds.Bottom - top));
+                                    _content.Visible = true;
+                                    _content.BringToFront();
+                                }
+                                else if (overlayOpen)
                                 {
                                     _content.Visible = false;
                                 }
                                 else if (!string.IsNullOrWhiteSpace(_shownUrl))
                                 {
+                                    if (!_pageBounds.IsEmpty) _content.Bounds = _pageBounds;
                                     _content.Visible = true;
                                     _content.BringToFront();
                                 }
@@ -233,6 +304,7 @@ namespace SearchDesk
 
         private void ShowPage(string url)
         {
+            if (!_pageBounds.IsEmpty) _content.Bounds = _pageBounds;
             _content.Visible = true;
             _content.BringToFront();
             if (_shownUrl != url)
