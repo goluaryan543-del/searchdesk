@@ -12,7 +12,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.0.2";
+        public const string Version = "1.0.3";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -80,6 +80,19 @@ namespace Nova
                 var cs = _chrome.CoreWebView2.Settings;
                 cs.IsStatusBarEnabled = false;
                 cs.AreDefaultContextMenusEnabled = false;
+                // The design is the browser chrome: lock its zoom at 100% so the top
+                // bars can never grow or shrink (Ctrl+wheel / trackpad pinch / zoom keys).
+                cs.IsZoomControlEnabled = false;
+                cs.IsPinchZoomEnabled = false;
+                _chrome.ZoomFactor = 1.0;
+                _chrome.CoreWebView2.ZoomFactorChanged += (s, e) =>
+                {
+                    try
+                    {
+                        if (Math.Abs(_chrome.ZoomFactor - 1.0) > 0.001) _chrome.ZoomFactor = 1.0;
+                    }
+                    catch { }
+                };
                 _chrome.CoreWebView2.WebMessageReceived += OnChromeMessage;
                 _chrome.CoreWebView2.Navigate(Program.SiteUrl);
 

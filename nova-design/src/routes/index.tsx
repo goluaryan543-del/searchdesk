@@ -392,10 +392,34 @@ function Home() {
     else host.postMessage(JSON.stringify({ type: 'hide' }))
   }, [active, tabs])
 
+  useEffect(() => {
+    // Chrome-style: the top chrome never zooms or scrolls. Block Ctrl/Cmd + wheel
+    // and trackpad pinch (which Chromium delivers as ctrl+wheel), and Ctrl +/-/0.
+    const blockWheel = (e: WheelEvent) => { if (e.ctrlKey || e.metaKey) e.preventDefault() }
+    const blockKeys = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return
+      const k = e.key.toLowerCase()
+      if (k === '+' || k === '-' || k === '=' || k === '0') e.preventDefault()
+    }
+    const blockGesture = (e: Event) => e.preventDefault()
+    window.addEventListener('wheel', blockWheel, { passive: false })
+    window.addEventListener('keydown', blockKeys)
+    document.addEventListener('gesturestart', blockGesture)
+    document.addEventListener('gesturechange', blockGesture)
+    return () => {
+      window.removeEventListener('wheel', blockWheel)
+      window.removeEventListener('keydown', blockKeys)
+      document.removeEventListener('gesturestart', blockGesture)
+      document.removeEventListener('gesturechange', blockGesture)
+    }
+  }, [])
+
   const isDial = current?.kind === 'dial'
 
   return (
-    <div className="flex h-screen min-h-[560px] flex-col overflow-hidden text-[#1d1d1f] select-none" style={{ background: T.tabs,  fontFamily: "'Segoe UI', 'Inter', system-ui, sans-serif" }}>
+    <div className="nv-shell flex h-[100dvh] flex-col overflow-hidden text-[#1d1d1f] select-none" style={{ background: T.tabs,  fontFamily: "'Segoe UI', 'Inter', system-ui, sans-serif" }}>
+      {/* Top chrome: tab strip + toolbar. Fixed height, never shrinks, never scrolls. */}
+      <div className="nv-topbar shrink-0">
       {/* Tab strip */}
       <div className="flex h-[46px] shrink-0 items-center gap-1 pr-2 pl-2" style={{ background: T.tabs }} onMouseDown={(e) => { if ((e.target as HTMLElement).closest("button")) return; hostPost({ type: "dragstart" }) }}>
         <button type="button" aria-label="Menu" onClick={() => say('Menu')} className="grid size-8 shrink-0 place-items-center rounded-full">
@@ -524,6 +548,7 @@ function Home() {
           <Sparkles className="size-[18px]" />
           AI
         </button>
+      </div>
       </div>
 
       {/* Page */}
