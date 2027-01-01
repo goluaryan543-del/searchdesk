@@ -13,7 +13,7 @@ namespace SearchDesk
 {
     internal static class Program
     {
-        public const string Version = "8.3.4";
+        public const string Version = "8.3.5";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/new/";
 
         [STAThread]
@@ -46,6 +46,11 @@ namespace SearchDesk
         private string _shownUrl = "";
         private bool _ready;
         private Rectangle _pageBounds = Rectangle.Empty;
+        private bool _overlayActive;
+        private bool _overlayKeepPage;
+        private int _overlayClipTop;
+        private int _overlayClipLeft;
+        private int _overlayClipRight;
         private readonly Dictionary<string, DownloadInfo> _downloads = new Dictionary<string, DownloadInfo>();
 
         private sealed class DownloadInfo
@@ -210,7 +215,8 @@ namespace SearchDesk
                                 int railWidth = (int)Math.Ceiling(48 * dpiScale);
                                 _pageBounds = new Rectangle(
                                     x + railWidth, y, Math.Max(1, w - railWidth), Math.Max(1, h));
-                                _content.Bounds = _pageBounds;
+                                if (!string.IsNullOrWhiteSpace(_shownUrl))
+                                    ApplyPageBounds();
                                 break;
                             case "navigate":
                             case "show":
@@ -220,6 +226,7 @@ namespace SearchDesk
                                     ShowPage(uri.ToString());
                                 break;
                             case "hide":
+                                _overlayActive = false;
                                 _content.Visible = false;
                                 _shownUrl = "";
                                 break;
@@ -228,33 +235,17 @@ namespace SearchDesk
                                 SendDownloads();
                                 break;
                             case "overlay":
-                                bool overlayOpen = root.TryGetProperty("open", out var openEl) &&
+                                _overlayActive = root.TryGetProperty("open", out var openEl) &&
                                     openEl.ValueKind == JsonValueKind.True;
-                                bool keepPage = root.TryGetProperty("keepPage", out var keepEl) &&
+                                _overlayKeepPage = root.TryGetProperty("keepPage", out var keepEl) &&
                                     keepEl.ValueKind == JsonValueKind.True;
-                                if (overlayOpen && keepPage && !_pageBounds.IsEmpty)
-                                {
-                                    // Keep the real page visible below the Downloads popover.
-                                    // Hiding the native WebView exposes an iframe fallback, which
-                                    // Google and many other sites correctly refuse to embed.
-                                    double scale = DeviceDpi / 96.0;
-                                    int clipTop = root.TryGetProperty("clipTop", out var clipEl) && clipEl.TryGetInt32(out var clipValue)
-                                        ? (int)Math.Ceiling(clipValue * scale) : _pageBounds.Top;
-                                    int top = Math.Max(_pageBounds.Top, Math.Min(_pageBounds.Bottom - 1, clipTop));
-                                    _content.Bounds = new Rectangle(_pageBounds.X, top, _pageBounds.Width, Math.Max(1, _pageBounds.Bottom - top));
-                                    _content.Visible = true;
-                                    _content.BringToFront();
-                                }
-                                else if (overlayOpen)
-                                {
-                                    _content.Visible = false;
-                                }
-                                else if (!string.IsNullOrWhiteSpace(_shownUrl))
-                                {
-                                    if (!_pageBounds.IsEmpty) _content.Bounds = _pageBounds;
-                                    _content.Visible = true;
-                                    _content.BringToFront();
-                                }
+                                _overlayClipTop = root.TryGetProperty("clipTop", out var clipTopEl) && clipTopEl.TryGetInt32(out var clipTopValue)
+                                    ? clipTopValue : 0;
+                                _overlayClipLeft = root.TryGetProperty("clipLeft", out var clipLeftEl) && clipLeftEl.TryGetInt32(out var clipLeftValue)
+                                    ? clipLeftValue : 0;
+                                _overlayClipRight = root.TryGetProperty("clipRight", out var clipRightEl) && clipRightEl.TryGetInt32(out var clipRightValue)
+                                    ? clipRightValue : 0;
+                                ApplyPageBounds();
                                 break;
                             case "min":
                                 WindowState = FormWindowState.Minimized;
@@ -314,14 +305,49 @@ namespace SearchDesk
 
         private void ShowPage(string url)
         {
-            if (!_pageBounds.IsEmpty) _content.Bounds = _pageBounds;
+            _overlayActive = false;
+            _overlayKeepPage = false;
+            _shownUrl = url;
+            ApplyPageBounds();
+            if (_shownUrl == url)
+            {
+                try
+                {
+                    if (!string.Equals(_content.CoreWebView2.Source, url, StringComparison.OrdinalIgnoreCase))
+                        _content.CoreWebView2.Navigate(url);
+                }
+                catch { }
+            }
+        }
+
+        private void ApplyPageBounds()
+        {
+            if (_overlayActive && !_overlayKeepPage)
+            {
+                _content.Visible = false;
+                return;
+            }
+            if (_pageBounds.IsEmpty) return;
+
+            Rectangle bounds = _pageBounds;
+            if (_overlayActive)
+            {
+                double scale = DeviceDpi / 96.0;
+                int top = Math.Max(bounds.Top, (int)Math.Ceiling(_overlayClipTop * scale));
+                int left = Math.Max(bounds.Left, (int)Math.Ceiling(_overlayClipLeft * scale));
+                int right = _overlayClipRight > 0
+                    ? Math.Min(bounds.Right, (int)Math.Floor(_overlayClipRight * scale))
+                    : bounds.Right;
+                top = Math.Min(top, bounds.Bottom - 1);
+                left = Math.Min(left, bounds.Right - 1);
+                right = Math.Max(left + 1, right);
+                right = Math.Min(right, bounds.Right);
+                bounds = new Rectangle(left, top, Math.Max(1, right - left), Math.Max(1, bounds.Bottom - top));
+            }
+
+            _content.Bounds = bounds;
             _content.Visible = true;
             _content.BringToFront();
-            if (_shownUrl != url)
-            {
-                _shownUrl = url;
-                try { _content.CoreWebView2.Navigate(url); } catch { }
-            }
         }
     }
 }
