@@ -146,15 +146,10 @@ function hostPost(msg: Record<string, unknown>) {
 
 function Home() {
   const [tabs, setTabs] = useState<Tab[]>([
-    { id: 1, title: 'Watch Dune: Part Two', kind: 'page' },
-    { id: 2, title: 'modi ke bare me b...', kind: 'google' },
-    { id: 3, title: 'Settings - Appearance', kind: 'settings' },
-    { id: 4, title: 'Speed Dial', kind: 'dial' },
-    { id: 5, title: 'modi - Google Sear...', kind: 'google' },
-    { id: 6, title: 'Speed Dial', kind: 'dial' },
+    { id: 1, title: 'Speed Dial', kind: 'dial' },
   ])
-  const [active, setActive] = useState(6)
-  const nextId = useRef(7)
+  const [active, setActive] = useState(1)
+  const nextId = useRef(2)
   const frameRef = useRef<HTMLDivElement>(null)
   const [q, setQ] = useState('')
   const [addr, setAddr] = useState('')
@@ -204,13 +199,8 @@ function Home() {
   const [easyW, setEasyW] = useState(466)
   const [dlOpen, setDlOpen] = useState(false)
   const [dlPos, setDlPos] = useState({ left: 0, top: 0, arrow: 40, width: 630 })
-  const [downloads, setDownloads] = useState([
-    { id: 1, name: 'screen-capture (1).webm', status: 'Download complete', ok: true },
-    { id: 2, name: 'screen-capture.webm', status: 'Download complete', ok: true },
-    { id: 3, name: 'holiday-video-02.mp4', status: 'File not found', ok: false },
-    { id: 4, name: 'holiday-video-01.mp4', status: 'File not found', ok: false },
-    { id: 5, name: 'recording-2026.mkv', status: 'File not found', ok: false },
-  ])
+  const [downloads, setDownloads] = useState<{ id: string; name: string; status: string; ok: boolean }[]>([])
+  const [history, setHistory] = useState<{ url: string; title: string; visitedAt: number }[]>([])
   const sideRef = useRef<HTMLDivElement>(null)
   const easyRef = useRef<HTMLElement>(null)
   const dlRef = useRef<HTMLDivElement>(null)
@@ -384,6 +374,26 @@ function Home() {
     else host.postMessage(JSON.stringify({ type: 'hide' }))
   }, [active, tabs])
 
+  // Receive real navigation and download events from the native WebView2 host.
+  useEffect(() => {
+    const host = (window as unknown as { chrome?: { webview?: { addEventListener: (name: string, cb: (event: MessageEvent) => void) => void; removeEventListener: (name: string, cb: (event: MessageEvent) => void) => void } } }).chrome?.webview
+    if (!host) return
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; value?: string; items?: { id: string; name: string; status: string; ok: boolean }[] }
+      if (data?.type === 'url' && data.value) {
+        const url = data.value
+        let title = url
+        try { title = new URL(url).hostname.replace(/^www\\./, '') } catch {}
+        setAddr(url)
+        setTabs((list) => list.map((tab) => tab.id === active ? { ...tab, kind: 'page', url, title } : tab))
+        setHistory((list) => [{ url, title, visitedAt: Date.now() }, ...list.filter((item) => item.url !== url)].slice(0, 200))
+      }
+      if (data?.type === 'downloads' && Array.isArray(data.items)) setDownloads(data.items)
+    }
+    host.addEventListener('message', onMessage)
+    return () => host.removeEventListener('message', onMessage)
+  }, [active])
+
   const current = tabs.find((t) => t.id === active)
   const isDial = current?.kind === 'dial'
 
@@ -393,10 +403,12 @@ function Home() {
   useEffect(() => {
     const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
     if (!host) return
+    const keepPageForDownloads = dlOpen && !snapOpen && !mediaOpen && !extOpen && !menuOpen && panel === 'none' && !setupOpen && !openApp
     const overlayOpen = snapOpen || mediaOpen || extOpen || menuOpen || dlOpen || panel === 'setup' || panel === 'ai' || setupOpen || !!openApp
     const cur = tabs.find((t) => t.id === active)
+    const popoverBottom = keepPageForDownloads ? (dlRef.current?.getBoundingClientRect().bottom ?? 0) : 0
     host.postMessage(JSON.stringify(overlayOpen
-      ? { type: 'overlay', open: true }
+      ? { type: 'overlay', open: true, keepPage: keepPageForDownloads, clipTop: Math.ceil(popoverBottom) }
       : cur?.url ? { type: 'show', url: cur.url } : { type: 'hide' }))
   }, [snapOpen, mediaOpen, extOpen, menuOpen, dlOpen, panel, setupOpen, openApp, active, tabs])
 
@@ -695,9 +707,18 @@ function Home() {
                 )
               )}
               {tool?.id === 'history' && (
-                <ul className="divide-y divide-gray-100">
-                  {tabs.map((t) => (<li key={t.id} className="py-3">{t.title}</li>))}
-                </ul>
+                history.length === 0
+                  ? <p className="rounded-xl bg-gray-50 p-4">No browsing history yet.</p>
+                  : <ul className="divide-y divide-gray-100">
+                      {history.map((item) => (
+                        <li key={item.url + item.visitedAt} className="py-3">
+                          <button type="button" className="block w-full text-left hover:underline" onClick={() => go(item.url)}>
+                            <span className="block font-medium text-gray-800">{item.title}</span>
+                            <span className="block truncate text-xs text-gray-400">{item.url}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
               )}
               {tool?.id === 'bookmarks' && (
                 <ul className="divide-y divide-gray-100">
