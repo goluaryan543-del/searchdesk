@@ -12,12 +12,13 @@ namespace SearchDesk
 {
     internal static class Program
     {
-        public const string Version = "8.3.2";
+        public const string Version = "8.3.3";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/new/";
 
         [STAThread]
         private static void Main()
         {
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new MainForm());

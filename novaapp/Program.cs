@@ -12,12 +12,13 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.0.1";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
         private static void Main()
         {
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new MainForm());
