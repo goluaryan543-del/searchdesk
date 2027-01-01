@@ -194,6 +194,7 @@ function Home() {
   const dragRef = useRef<{ id: number; x: number } | null>(null)
   const overRef = useRef<number | null>(null)
   const activeRef = useRef(1)
+  const [crxBusy, setCrxBusy] = useState(false)
   const [canBack, setCanBack] = useState(false)
   const [canFwd, setCanFwd] = useState(false)
   const hasHost = typeof window !== 'undefined' && !!(window as unknown as { chrome?: { webview?: unknown } }).chrome?.webview
@@ -332,6 +333,7 @@ function Home() {
     const m = /([a-p]{32})/.exec(link)
     if (!m) { say('Paste a Chrome Web Store link or the 32-letter extension ID'); return }
     const id = m[1]
+    setCrxBusy(true)
     hostPost({ type: 'downloadCrx', id, url: `https://clients2.google.com/service/update2/crx?response=redirect&prodversion=131.0&acceptformat=crx2,crx3&x=id%3D${id}%26uc` })
     say('Downloading extension...')
   }
@@ -501,8 +503,8 @@ function Home() {
     if (!el) return
     const measure = () => {
       const n = Math.max(1, tabs.length)
-      const avail = Math.max(120, el.clientWidth - 46)
-      setTabW(Math.max(40, Math.min(170, Math.floor(avail / n) - 2)))
+      const avail = Math.max(120, el.clientWidth - 44)
+      setTabW(Math.max(32, Math.min(170, Math.floor(avail / n) - 2)))
     }
     measure()
     let ro: ResizeObserver | null = null
@@ -529,7 +531,9 @@ function Home() {
         setTabs((list) => list.map((x) => (x.id === activeRef.current ? { ...x, url: u, kind: 'page' } : x)))
         return
       }
+      if (m.type === 'crxStart') { setCrxBusy(true); return }
       if (m.type === 'crxResult') {
+        setCrxBusy(false)
         if (m.ok && m.id) {
           const id = m.id
           setExts((l) => (l.some((x) => x.id === id) ? l : [...l, { id, name: 'Extension ' + id.slice(0, 4), desc: 'Chrome extension downloaded to Downloads', color: '#4f46e5', letter: 'E', pinned: true }]))
@@ -547,7 +551,7 @@ function Home() {
     const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
     if (!host) return
     const cur = tabs.find((x) => x.id === active)
-    if (cur && cur.kind === 'page') host.postMessage(JSON.stringify({ type: 'show', url: null }))
+    if (cur && cur.kind === 'page') host.postMessage(JSON.stringify({ type: 'show', url: cur.url || null }))
     else host.postMessage(JSON.stringify({ type: 'hide' }))
   }, [active, tabs])
 
@@ -643,12 +647,23 @@ function Home() {
                   }}
                   className={`group relative flex h-[38px] w-full min-w-0 cursor-pointer items-center gap-2 px-3 text-[15px] transition-colors duration-200 ${on ? 'rounded-lg bg-white shadow-sm' : 'rounded-lg hover:bg-white/35'} ${!on && i > 0 && tabs[i - 1]?.id !== active ? 'before:absolute before:left-0 before:h-5 before:w-px before:bg-black/10' : ''}`}
                 >
-                  <TabIcon tab={t} />
-                  {tabW >= 96 && <span className="min-w-0 flex-1 truncate">{t.title}</span>}
-                  {on && tabW >= 62 && (
-                    <button type="button" aria-label="Close tab" onClick={(e) => { e.stopPropagation(); closeTab(t.id) }} className="grid size-5 shrink-0 place-items-center rounded hover:bg-black/10">
-                      <X className="size-3.5" />
-                    </button>
+                  {tabW >= 96 ? (
+                    <>
+                      <TabIcon tab={t} />
+                      <span className="min-w-0 flex-1 truncate">{t.title}</span>
+                      {on && (
+                        <button type="button" aria-label="Close tab" onClick={(e) => { e.stopPropagation(); closeTab(t.id) }} className="grid size-5 shrink-0 place-items-center rounded hover:bg-black/10">
+                          <X className="size-3.5" />
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <span className="grid flex-1 place-items-center group-hover:hidden"><TabIcon tab={t} /></span>
+                      <button type="button" aria-label="Close tab" title="Close tab" onClick={(e) => { e.stopPropagation(); closeTab(t.id) }} className="mx-auto hidden size-5 shrink-0 place-items-center rounded group-hover:grid hover:bg-black/10">
+                        <X className="size-3.5" />
+                      </button>
+                    </>
                   )}
                 </div>
               </div>
@@ -658,7 +673,7 @@ function Home() {
             <Plus className="size-[18px]" strokeWidth={2.6} />
           </button>
         </div>
-        <div className="min-w-0 flex-1" />
+        <div className="h-full w-5 shrink-0" />
         <div className="ml-2 flex shrink-0 items-center gap-1.5 text-gray-900">
           <button type="button" aria-label="Minimize" onClick={() => hostPost({ type: 'min' })} className="hidden size-9 place-items-center rounded-[10px] transition hover:bg-black/15 active:scale-90 sm:grid">
             <Minus className="size-5" />
@@ -723,7 +738,7 @@ function Home() {
           <span className="mx-1 grid size-10 place-items-center rounded-xl bg-[#0aa5b8] text-[17px] font-semibold text-white">A</span>
         </div>
         <button ref={extBtn} type="button" aria-label="Extensions" title="Extensions" aria-expanded={extOpen} onClick={() => { setMediaOpen(false); setMenuOpen(false); setExtOpen((o) => !o) }} className={`ml-1 hidden h-11 items-center gap-2.5 rounded-xl px-3 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-px hover:bg-gray-900 hover:text-white active:scale-95 md:flex ${extOpen ? 'bg-gray-900 text-white' : 'bg-gray-900/[0.08] text-gray-900'}`}>
-          <Box className="size-5" />
+          <Box className={`size-5 ${crxBusy ? 'animate-spin' : ''}`} />
           <span className="h-6 w-1.5 rounded-full" style={{ background: T.accent }} />
         </button>
         <button data-keep type="button" aria-pressed={panel === 'ai'} onClick={() => togglePanel('ai')} className={`ml-1 hidden h-11 items-center gap-1.5 rounded-xl px-4 text-base font-medium shadow-[inset_0_0_0_1px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-px hover:bg-gray-900 hover:text-white active:scale-95 md:flex ${panel === 'ai' ? 'bg-gray-900 text-white' : 'bg-gray-900/[0.08] text-gray-900'}`}>
@@ -878,7 +893,7 @@ function Home() {
             <div key={panelKey} className={`row-in min-h-0 flex-1 overflow-y-auto text-[15px] text-gray-600 select-text ${app && hasHost ? 'p-0' : 'p-4'}`}>
               {app && (
                 hasHost ? (
-                  <div className="-m-4 h-[calc(100%+2rem)]">
+                  <div className="h-full w-full overflow-hidden">
                     <div ref={sideFrameRef} data-side-app={app.id} className="h-full w-full bg-white" />
                   </div>
                 ) : (
@@ -1103,7 +1118,7 @@ function Home() {
 
       {snapOpen && <SnapshotTool onClose={() => setSnapOpen(false)} accent={T.accent} say={say} />}
       <MediaDownloader open={mediaOpen} onClose={() => setMediaOpen(false)} anchor={mediaBtn} accent={T.accent} onSaved={(n) => say(`Saved ${n}`)} />
-      <ExtensionsMenu open={extOpen} onClose={() => setExtOpen(false)} anchor={extBtn} exts={exts} setExts={setExts} accent={T.accent} say={say} onInstall={installExtension} />
+      <ExtensionsMenu open={extOpen} onClose={() => setExtOpen(false)} anchor={extBtn} exts={exts} setExts={setExts} accent={T.accent} say={say} onInstall={installExtension} busy={crxBusy} storeId={(/([a-p]{32})/.exec(addr) || [])[1] || ''} />
       <SiteMenu open={menuOpen} onClose={() => setMenuOpen(false)} anchor={menuBtn} accent={T.accent} onSettings={() => setPanel('setup')} say={say} />
 
       {dlOpen && (

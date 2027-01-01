@@ -14,7 +14,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.0.8";
+        public const string Version = "1.0.9";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -120,16 +120,33 @@ namespace Nova
                 {
                     // A Chrome Web Store install inside the page arrives as a .crx download;
                     // WebView2 reports "Download interrupted" for it, so cancel it and fetch
-                    // the package ourselves.
+                    // the package ourselves. Other downloads go straight to the Downloads folder.
                     try
                     {
                         string du = e.DownloadOperation != null ? (e.DownloadOperation.Uri ?? "") : "";
-                        if (du.IndexOf("update2/crx", StringComparison.OrdinalIgnoreCase) >= 0
-                            || du.IndexOf(".crx", StringComparison.OrdinalIgnoreCase) >= 0)
+                        string dmime = "";
+                        try { dmime = e.DownloadOperation != null ? (e.DownloadOperation.MimeType ?? "") : ""; } catch { }
+                        string dfile = e.ResultFilePath ?? "";
+                        bool isCrx = du.IndexOf("update2/crx", StringComparison.OrdinalIgnoreCase) >= 0
+                            || du.IndexOf(".crx", StringComparison.OrdinalIgnoreCase) >= 0
+                            || dmime.IndexOf("chrome-extension", StringComparison.OrdinalIgnoreCase) >= 0
+                            || dfile.EndsWith(".crx", StringComparison.OrdinalIgnoreCase);
+                        if (isCrx)
                         {
                             e.Cancel = true;
                             string did = CrxIdFromUrl(du);
+                            if (did.Length == 0) did = CrxIdFromUrl(dfile);
                             _ = DownloadCrxAsync(did, "");
+                        }
+                        else
+                        {
+                            string dir = Path.Combine(
+                                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+                            Directory.CreateDirectory(dir);
+                            string name = Path.GetFileName(dfile);
+                            if (string.IsNullOrWhiteSpace(name)) name = "download";
+                            e.ResultFilePath = Path.Combine(dir, name);
+                            e.Handled = true;
                         }
                     }
                     catch { }
@@ -340,15 +357,23 @@ namespace Nova
             try
             {
                 if (id.Length == 0) id = CrxIdFromUrl(url);
+                try
+                {
+                    if (_chrome.CoreWebView2 != null)
+                        _chrome.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "crxStart", id }));
+                }
+                catch { }
                 string dir = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
                 Directory.CreateDirectory(dir);
                 using (var http = new HttpClient())
                 {
-                    http.Timeout = TimeSpan.FromSeconds(60);
+                    http.Timeout = TimeSpan.FromSeconds(90);
                     http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent",
                         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+                    http.DefaultRequestHeaders.TryAddWithoutValidation("Accept-Language", "en-US,en;q=0.9");
                     string fileUrl = "";
+                    // 1) update service XML: response=update_2 answers with the real codebase URL
                     if (id.Length > 0)
                     {
                         try
@@ -356,6 +381,18 @@ namespace Nova
                             string xmlUrl = "https://clients2.google.com/service/update2/crx?response=update_2&prodversion=131.0.0.0&acceptformat=crx3&x=id%3D" + id + "%26uc";
                             string xml = await http.GetStringAsync(xmlUrl);
                             var m = Regex.Match(xml ?? "", "codebase=\"([^\"]+)\"");
+                            if (m.Success) fileUrl = m.Groups[1].Value.Replace("&amp;", "&");
+                        }
+                        catch { }
+                    }
+                    // 2) fallback: the old redirect endpoint, which answers with a link page
+                    if (fileUrl.Length == 0 && id.Length > 0)
+                    {
+                        try
+                        {
+                            string redUrl = "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=131.0.0.0&acceptformat=crx3&x=id%3D" + id + "%26uc";
+                            string page = await http.GetStringAsync(redUrl);
+                            var m = Regex.Match(page ?? "", "href=\"([^\"]+)\"");
                             if (m.Success) fileUrl = m.Groups[1].Value.Replace("&amp;", "&");
                         }
                         catch { }
