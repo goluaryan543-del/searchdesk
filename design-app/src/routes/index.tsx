@@ -145,6 +145,9 @@ function hostPost(msg: Record<string, unknown>) {
 }
 
 function Home() {
+  // In the Windows shell, the real page is rendered by a separate native WebView2.
+  // Never create an iframe fallback there: many sites (including Google) block framing.
+  const isNativeHost = typeof window !== 'undefined' && !!(window as unknown as { chrome?: { webview?: unknown } }).chrome?.webview
   const [tabs, setTabs] = useState<Tab[]>([
     { id: 1, title: 'Speed Dial', kind: 'dial' },
   ])
@@ -348,19 +351,20 @@ function Home() {
 
   useEffect(() => {
     const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
-    if (!host) return
+    const el = frameRef.current
+    if (!host || !el) return
     const send = () => {
-      const el = frameRef.current
-      if (!el) return
       const r = el.getBoundingClientRect()
       host.postMessage(JSON.stringify({ type: 'rect', x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }))
     }
     send()
+    // Flex side-panels can resize the page without a window resize event.
+    const observer = new ResizeObserver(send)
+    observer.observe(el)
     window.addEventListener('resize', send)
-    const t = setTimeout(send, 300)
     return () => {
+      observer.disconnect()
       window.removeEventListener('resize', send)
-      clearTimeout(t)
     }
   }, [])
 
@@ -396,19 +400,32 @@ function Home() {
   const current = tabs.find((t) => t.id === active)
   const isDial = current?.kind === 'dial'
 
-  // Native page WebView is a separate HWND layered above the React shell.
-  // Hide it while browser chrome popovers/dialogs are open so those controls
-  // remain visible and clickable; restore the selected page when they close.
+  // Keep the native page alive for ordinary popovers and side-panels. Clip its
+  // HWND around the React controls instead of hiding it and revealing a blocked iframe.
   useEffect(() => {
     const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
     if (!host) return
-    const keepPageForDownloads = dlOpen && !snapOpen && !mediaOpen && !extOpen && !menuOpen && panel === 'none' && !setupOpen && !openApp
-    const overlayOpen = snapOpen || mediaOpen || extOpen || menuOpen || dlOpen || panel === 'setup' || panel === 'ai' || setupOpen || !!openApp
     const cur = tabs.find((t) => t.id === active)
-    const popoverBottom = keepPageForDownloads ? (dlRef.current?.getBoundingClientRect().bottom ?? 0) : 0
-    host.postMessage(JSON.stringify(overlayOpen
-      ? { type: 'overlay', open: true, keepPage: keepPageForDownloads, clipTop: Math.ceil(popoverBottom) }
-      : cur?.url ? { type: 'show', url: cur.url } : { type: 'hide' }))
+    if (!cur?.url) {
+      host.postMessage(JSON.stringify({ type: 'hide' }))
+      return
+    }
+    if (snapOpen) {
+      // Snapshot selection is a true modal overlay; keep the page out of its way.
+      host.postMessage(JSON.stringify({ type: 'overlay', open: true, keepPage: false }))
+      return
+    }
+    const hasPopover = mediaOpen || extOpen || menuOpen || dlOpen
+    const popovers = hasPopover
+      ? Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"].fixed'))
+      : []
+    const clipTop = popovers.reduce((bottom, el) => Math.max(bottom, el.getBoundingClientRect().bottom), 0)
+    const sideRight = (setupOpen || !!openApp) ? (sideRef.current?.getBoundingClientRect().right ?? 0) : 0
+    const easyLeft = panel === 'setup' ? (easyRef.current?.getBoundingClientRect().left ?? window.innerWidth) : window.innerWidth
+    const needsClipping = hasPopover || setupOpen || !!openApp || panel === 'setup'
+    host.postMessage(JSON.stringify(needsClipping
+      ? { type: 'overlay', open: true, keepPage: true, clipTop: Math.ceil(clipTop), clipLeft: Math.ceil(sideRight), clipRight: Math.floor(easyLeft) }
+      : { type: 'show', url: cur.url }))
   }, [snapOpen, mediaOpen, extOpen, menuOpen, dlOpen, panel, setupOpen, openApp, active, tabs])
 
   return (
@@ -799,7 +816,7 @@ function Home() {
               <Smile className="size-5" />
             </button>
           </>
-        ) : current?.url ? (
+        ) : current?.url && !isNativeHost ? (
           <iframe
             key={current.id + current.url}
             src={current.url}
@@ -807,6 +824,8 @@ function Home() {
             className="h-full w-full border-0 bg-white"
             allow="clipboard-write; encrypted-media; fullscreen"
           />
+        ) : current?.url && isNativeHost ? (
+          <div aria-hidden="true" className="h-full w-full bg-white" />
         ) : (
           <div className={`grid h-full place-items-center px-6 text-center ${forceDark ? "text-gray-400" : "text-gray-500"}`}>
             <div>
