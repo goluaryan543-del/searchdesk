@@ -150,6 +150,7 @@ function Home() {
   ])
   const [active, setActive] = useState(6)
   const nextId = useRef(7)
+  const frameRef = useRef<HTMLDivElement>(null)
   const [q, setQ] = useState('')
   const [addr, setAddr] = useState('')
   const [toast, setToast] = useState('')
@@ -347,6 +348,32 @@ function Home() {
       localStorage.setItem('dial-extra', JSON.stringify(next))
     } catch {}
   }
+
+  useEffect(() => {
+    const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
+    if (!host) return
+    const send = () => {
+      const el = frameRef.current
+      if (!el) return
+      const r = el.getBoundingClientRect()
+      host.postMessage(JSON.stringify({ type: 'rect', x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }))
+    }
+    send()
+    window.addEventListener('resize', send)
+    const t = setTimeout(send, 300)
+    return () => {
+      window.removeEventListener('resize', send)
+      clearTimeout(t)
+    }
+  }, [])
+
+  useEffect(() => {
+    const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
+    if (!host) return
+    const cur = tabs.find((t) => t.id === active)
+    if (cur && cur.url) host.postMessage(JSON.stringify({ type: 'show', url: cur.url }))
+    else host.postMessage(JSON.stringify({ type: 'hide' }))
+  }, [active, tabs])
 
   const current = tabs.find((t) => t.id === active)
   const isDial = current?.kind === 'dial'
@@ -667,7 +694,7 @@ function Home() {
         </div>
       )}
 
-      <div className="@container relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-cover bg-center" style={{ backgroundImage: isDial ? (theme === 'classic' ? T.walls[wall] : `url(${T.walls[wall]})`) : undefined, backgroundColor: isDial ? undefined : forceDark ? '#15151a' : '#ffffff' }}>
+      <div ref={frameRef} className="@container relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-cover bg-center" style={{ backgroundImage: isDial ? (theme === 'classic' ? T.walls[wall] : `url(${T.walls[wall]})`) : undefined, backgroundColor: isDial ? undefined : forceDark ? '#15151a' : '#ffffff' }}>
         {isDial ? (
           <>
             {/* weather */}
