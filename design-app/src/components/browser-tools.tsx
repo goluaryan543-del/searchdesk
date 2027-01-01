@@ -63,43 +63,25 @@ export function Popover({ open, onClose, anchor, width = 360, children, label }:
 
 /* ---------- address bar menu ---------- */
 export function SiteMenu({ open, onClose, anchor, accent, onSettings, say }: { open: boolean; onClose: () => void; anchor: React.RefObject<HTMLElement | null>; accent: string; onSettings: () => void; say: (m: string) => void }) {
-  const [cookies, setCookies] = useState(3)
-  const [view, setView] = useState<'main' | 'info' | 'cookies'>('main')
+  const [view, setView] = useState<'main' | 'info'>('main')
   useEffect(() => {
     if (open) setView('main')
   }, [open])
   const item = 'flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[16px] transition hover:bg-gray-100 active:scale-[0.98]'
   return (
     <Popover open={open} onClose={onClose} anchor={anchor} width={340} label="Address bar menu">
-      {view === 'main' && (
+      {view === 'main' ? (
         <div className="-m-2">
           <button type="button" className={item} onClick={() => setView('info')}><Info className="size-5 text-gray-600" />Site information</button>
-          <button type="button" className={item} onClick={() => setView('cookies')}><Cookie className="size-5 text-gray-600" />Cookies<span className="ml-auto rounded-full bg-gray-100 px-2 py-0.5 text-sm text-gray-600">{cookies}</span></button>
-          <button type="button" className={item} onClick={() => { onClose(); say('Permissions: nothing special allowed') }}><Lock className="size-5 text-gray-600" />Permissions</button>
+          <button type="button" className={item} onClick={() => { onClose(); say('Site permissions are not available yet') }}><Lock className="size-5 text-gray-600" />Permissions</button>
           <hr className="my-1.5 border-gray-200" />
           <button type="button" className={item} onClick={() => { onClose(); onSettings() }}><Settings className="size-5 text-gray-600" />Settings</button>
         </div>
-      )}
-      {view === 'info' && (
+      ) : (
         <div>
           <button type="button" onClick={() => setView('main')} className="mb-3 text-sm text-gray-500 hover:text-gray-900">← Back</button>
-          <div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-full" style={{ background: accent + '22', color: accent }}><Lock className="size-5" /></span><div><div className="font-semibold">Connection is secure</div><div className="text-sm text-gray-500">{typeof location !== 'undefined' ? location.host : 'this site'}</div></div></div>
-          <dl className="mt-4 space-y-2 text-[15px]">
-            <div className="flex justify-between"><dt className="text-gray-500">Protocol</dt><dd>{typeof location !== 'undefined' ? location.protocol.replace(':', '').toUpperCase() : 'HTTPS'}</dd></div>
-            <div className="flex justify-between"><dt className="text-gray-500">Cookies in use</dt><dd>{cookies}</dd></div>
-            <div className="flex justify-between"><dt className="text-gray-500">Camera / mic</dt><dd>Ask</dd></div>
-          </dl>
-        </div>
-      )}
-      {view === 'cookies' && (
-        <div>
-          <button type="button" onClick={() => setView('main')} className="mb-3 text-sm text-gray-500 hover:text-gray-900">← Back</button>
-          <div className="font-semibold">Cookies used by this site</div>
-          <ul className="mt-3 divide-y divide-gray-100 text-[15px]">
-            {['session', 'theme', 'preferences'].slice(0, cookies).map((c) => <li key={c} className="flex items-center gap-2 py-2.5"><Cookie className="size-4 text-gray-500" />{c}</li>)}
-            {cookies === 0 && <li className="py-3 text-gray-500">No cookies</li>}
-          </ul>
-          <button type="button" disabled={cookies === 0} onClick={() => setCookies(0)} className="mt-3 h-10 w-full rounded-xl text-white transition active:scale-95 disabled:opacity-40" style={{ background: accent }}>Clear cookies</button>
+          <div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-full" style={{ background: accent + '22', color: accent }}><Lock className="size-5" /></span><div><div className="font-semibold">Site information</div><div className="text-sm text-gray-500">{typeof location !== 'undefined' ? location.host : 'Current site'}</div></div></div>
+          <p className="mt-4 text-sm text-gray-500">Connection and permission details are provided by the active browser page when supported.</p>
         </div>
       )}
     </Popover>
