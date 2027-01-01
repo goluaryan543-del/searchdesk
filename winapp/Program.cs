@@ -217,6 +217,10 @@ namespace SearchDesk
                                 _content.Visible = false;
                                 _shownUrl = "";
                                 break;
+                            case "clearDownloads":
+                                _downloads.Clear();
+                                SendDownloads();
+                                break;
                             case "overlay":
                                 bool overlayOpen = root.TryGetProperty("open", out var openEl) &&
                                     openEl.ValueKind == JsonValueKind.True;
