@@ -8,6 +8,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { cloudflare } from '@cloudflare/vite-plugin'
 
 const config = defineConfig({
+  base: '/searchdesk/new/',
   resolve: { tsconfigPaths: true },
   plugins: [
     whop({ disableTanstackDevtools: true }),
