@@ -13,7 +13,7 @@ namespace SearchDesk
 {
     internal static class Program
     {
-        public const string Version = "7.1.0";
+        public const string Version = "7.1.1";
 
         [STAThread]
         private static void Main()
@@ -259,6 +259,9 @@ namespace SearchDesk
 
         private const string GlueScript = """
 <style>
+  html,body{height:100%;overflow:hidden}
+  .browser-shell{height:100%;min-height:0}
+  .workspace-body{min-height:0}
   .icon-btn{width:34px;height:34px;border-radius:10px;color:#0f172a}
   .icon-btn svg{width:18px;height:18px;stroke-width:2.1}
   .icon-btn:hover:not(:disabled){background:#e6ebf3;color:#000}
@@ -303,6 +306,7 @@ namespace SearchDesk
     post({ action: 'rect', x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) });
   }
   window.addEventListener('resize', function () { setTimeout(sendRect, 30); });
+  window.addEventListener('scroll', function () { window.scrollTo(0, 0); }, true);
   setTimeout(sendRect, 80);
   setTimeout(sendRect, 400);
 
@@ -334,6 +338,7 @@ namespace SearchDesk
     });
     var act = activeTabEl();
     post({ action: 'tabs', tabs: tabs, active: act ? tabId(act) : '' });
+    setTimeout(sendRect, 0);
   }
   if (tabStrip) {
     new MutationObserver(function () { setTimeout(sendTabs, 0); })
