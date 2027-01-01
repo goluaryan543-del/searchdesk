@@ -1,0 +1,541 @@
+import html2canvas from 'html2canvas-pro'
+import {
+  Cookie,
+  Copy,
+  Download,
+  FileAudio,
+  FileVideo,
+  Info,
+  Layers,
+  Lock,
+  Pencil,
+  Pin,
+  PinOff,
+  RotateCcw,
+  Save,
+  ScanLine,
+  Settings,
+  Trash2,
+  Undo2,
+  X,
+  Check,
+  Puzzle,
+} from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+
+/* ---------- generic popover anchored under a button ---------- */
+export function Popover({ open, onClose, anchor, width = 360, children, label }: { open: boolean; onClose: () => void; anchor: React.RefObject<HTMLElement | null>; width?: number; children: React.ReactNode; label: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState({ left: 0, top: 0, arrow: 20, w: width })
+  useLayoutEffect(() => {
+    if (!open) return
+    const r = anchor.current?.getBoundingClientRect()
+    if (!r) return
+    const w = Math.min(width, window.innerWidth - 24)
+    const cx = r.left + r.width / 2
+    const left = Math.max(12, Math.min(window.innerWidth - w - 12, cx - w / 2))
+    setPos({ left, top: r.bottom + 12, arrow: cx - left - 9, w })
+  }, [open, anchor, width])
+  useEffect(() => {
+    if (!open) return
+    function down(e: MouseEvent) {
+      const t = e.target as Node
+      if (ref.current?.contains(t) || anchor.current?.contains(t)) return
+      onClose()
+    }
+    function key(e: KeyboardEvent) {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('mousedown', down)
+    document.addEventListener('keydown', key)
+    return () => {
+      document.removeEventListener('mousedown', down)
+      document.removeEventListener('keydown', key)
+    }
+  }, [open, onClose, anchor])
+  if (!open) return null
+  return (
+    <div ref={ref} role="dialog" aria-label={label} className="anim-pop fixed z-50 rounded-3xl border border-black/5 bg-white/95 p-5 text-gray-900 shadow-[0_20px_60px_rgba(0,0,0,0.3)] backdrop-blur-xl" style={{ left: pos.left, top: pos.top, width: pos.w }}>
+      <span className="absolute -top-[9px] size-[18px] rotate-45 rounded-sm bg-white" style={{ left: pos.arrow }} />
+      {children}
+    </div>
+  )
+}
+
+/* ---------- address bar menu ---------- */
+export function SiteMenu({ open, onClose, anchor, accent, onSettings, say }: { open: boolean; onClose: () => void; anchor: React.RefObject<HTMLElement | null>; accent: string; onSettings: () => void; say: (m: string) => void }) {
+  const [cookies, setCookies] = useState(3)
+  const [view, setView] = useState<'main' | 'info' | 'cookies'>('main')
+  useEffect(() => {
+    if (open) setView('main')
+  }, [open])
+  const item = 'flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[16px] transition hover:bg-gray-100 active:scale-[0.98]'
+  return (
+    <Popover open={open} onClose={onClose} anchor={anchor} width={340} label="Address bar menu">
+      {view === 'main' && (
+        <div className="-m-2">
+          <button type="button" className={item} onClick={() => setView('info')}><Info className="size-5 text-gray-600" />Site information</button>
+          <button type="button" className={item} onClick={() => setView('cookies')}><Cookie className="size-5 text-gray-600" />Cookies<span className="ml-auto rounded-full bg-gray-100 px-2 py-0.5 text-sm text-gray-600">{cookies}</span></button>
+          <button type="button" className={item} onClick={() => { onClose(); say('Permissions: nothing special allowed') }}><Lock className="size-5 text-gray-600" />Permissions</button>
+          <hr className="my-1.5 border-gray-200" />
+          <button type="button" className={item} onClick={() => { onClose(); onSettings() }}><Settings className="size-5 text-gray-600" />Settings</button>
+        </div>
+      )}
+      {view === 'info' && (
+        <div>
+          <button type="button" onClick={() => setView('main')} className="mb-3 text-sm text-gray-500 hover:text-gray-900">← Back</button>
+          <div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-full" style={{ background: accent + '22', color: accent }}><Lock className="size-5" /></span><div><div className="font-semibold">Connection is secure</div><div className="text-sm text-gray-500">{typeof location !== 'undefined' ? location.host : 'this site'}</div></div></div>
+          <dl className="mt-4 space-y-2 text-[15px]">
+            <div className="flex justify-between"><dt className="text-gray-500">Protocol</dt><dd>{typeof location !== 'undefined' ? location.protocol.replace(':', '').toUpperCase() : 'HTTPS'}</dd></div>
+            <div className="flex justify-between"><dt className="text-gray-500">Cookies in use</dt><dd>{cookies}</dd></div>
+            <div className="flex justify-between"><dt className="text-gray-500">Camera / mic</dt><dd>Ask</dd></div>
+          </dl>
+        </div>
+      )}
+      {view === 'cookies' && (
+        <div>
+          <button type="button" onClick={() => setView('main')} className="mb-3 text-sm text-gray-500 hover:text-gray-900">← Back</button>
+          <div className="font-semibold">Cookies used by this site</div>
+          <ul className="mt-3 divide-y divide-gray-100 text-[15px]">
+            {['session', 'theme', 'preferences'].slice(0, cookies).map((c) => <li key={c} className="flex items-center gap-2 py-2.5"><Cookie className="size-4 text-gray-500" />{c}</li>)}
+            {cookies === 0 && <li className="py-3 text-gray-500">No cookies</li>}
+          </ul>
+          <button type="button" disabled={cookies === 0} onClick={() => setCookies(0)} className="mt-3 h-10 w-full rounded-xl text-white transition active:scale-95 disabled:opacity-40" style={{ background: accent }}>Clear cookies</button>
+        </div>
+      )}
+    </Popover>
+  )
+}
+
+/* ---------- extensions ---------- */
+export type Ext = { id: string; name: string; desc: string; color: string; letter: string; pinned: boolean }
+export const INITIAL_EXTS: Ext[] = [
+  { id: 'dark', name: 'Night Reader', desc: 'Dark mode for any page', color: '#1f2937', letter: 'N', pinned: true },
+  { id: 'vault', name: 'Pass Vault', desc: 'Saved passwords and autofill', color: '#0ea5e9', letter: 'P', pinned: true },
+  { id: 'tabs', name: 'Tab Saver', desc: 'Save and restore tab groups', color: '#16a34a', letter: 'T', pinned: false },
+  { id: 'grammar', name: 'Write Right', desc: 'Spelling and grammar checks', color: '#e11d48', letter: 'W', pinned: false },
+]
+export function ExtensionsMenu({ open, onClose, anchor, exts, setExts, accent, say }: { open: boolean; onClose: () => void; anchor: React.RefObject<HTMLElement | null>; exts: Ext[]; setExts: (f: (e: Ext[]) => Ext[]) => void; accent: string; say: (m: string) => void }) {
+  return (
+    <Popover open={open} onClose={onClose} anchor={anchor} width={380} label="Extensions">
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="text-xl font-semibold">Extensions</h2>
+        <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-sm text-gray-600">{exts.length} installed</span>
+      </div>
+      {exts.length === 0 && (
+        <div className="py-10 text-center">
+          <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-gray-100 text-gray-400"><Puzzle className="size-7" /></span>
+          <p className="mt-3 font-medium text-gray-700">No extensions yet</p>
+          <p className="text-sm text-gray-500">Installed extensions show up here.</p>
+        </div>
+      )}
+      <ul className="divide-y divide-gray-100">
+        {exts.map((x, i) => (
+          <li key={x.id} className="row-in flex items-center gap-3 py-3" style={{ animationDelay: `${i * 45}ms` }}>
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl text-base font-bold text-white" style={{ background: x.color }}>{x.letter}</span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[16px] font-medium">{x.name}</div>
+              <div className="truncate text-sm text-gray-500">{x.desc}</div>
+            </div>
+            <button type="button" aria-label={x.pinned ? `Unpin ${x.name}` : `Pin ${x.name}`} title={x.pinned ? 'Unpin' : 'Pin'} onClick={() => setExts((l) => l.map((e) => (e.id === x.id ? { ...e, pinned: !e.pinned } : e)))} className="grid size-9 place-items-center rounded-lg transition hover:bg-gray-100 active:scale-90" style={x.pinned ? { color: accent } : undefined}>
+              {x.pinned ? <Pin className="size-[18px] fill-current" /> : <PinOff className="size-[18px] text-gray-500" />}
+            </button>
+            <button type="button" aria-label={`Remove ${x.name}`} title="Remove" onClick={() => { setExts((l) => l.filter((e) => e.id !== x.id)); say(`${x.name} removed`) }} className="grid size-9 place-items-center rounded-lg text-gray-500 transition hover:bg-red-50 hover:text-red-600 active:scale-90">
+              <Trash2 className="size-[18px]" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button type="button" onClick={() => say('Extensions store is not part of this demo')} className="mt-3 h-11 w-full rounded-xl text-[15px] font-medium text-white transition hover:brightness-110 active:scale-95" style={{ background: accent }}>Get more extensions</button>
+    </Popover>
+  )
+}
+
+/* ---------- media download ---------- */
+type Media = { id: string; name: string; kind: 'video' | 'audio'; qualities: string[]; size: string; url?: string; demo?: boolean }
+
+function wavBlob(seconds = 2) {
+  const rate = 22050
+  const n = rate * seconds
+  const buf = new ArrayBuffer(44 + n * 2)
+  const v = new DataView(buf)
+  const w = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)))
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true)
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true)
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.sin((2 * Math.PI * 440 * i) / rate) * 0.25 * 32767 * (1 - i / n), true)
+  return new Blob([buf], { type: 'audio/wav' })
+}
+function recordCanvasVideo(ms: number, onProgress: (p: number) => void): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const c = document.createElement('canvas')
+    c.width = 640
+    c.height = 360
+    const ctx = c.getContext('2d')!
+    const stream = (c as HTMLCanvasElement & { captureStream: (f: number) => MediaStream }).captureStream(30)
+    const rec = new MediaRecorder(stream, { mimeType: 'video/webm' })
+    const chunks: Blob[] = []
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data)
+    rec.onstop = () => resolve(new Blob(chunks, { type: 'video/webm' }))
+    rec.onerror = () => reject(new Error('record'))
+    const t0 = performance.now()
+    rec.start()
+    function frame() {
+      const p = Math.min(1, (performance.now() - t0) / ms)
+      ctx.fillStyle = `hsl(${p * 280 + 200} 70% 45%)`
+      ctx.fillRect(0, 0, 640, 360)
+      ctx.fillStyle = '#fff'
+      ctx.beginPath()
+      ctx.arc(120 + p * 400, 180 + Math.sin(p * 12) * 70, 40, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.font = '28px sans-serif'
+      ctx.fillText('Sample clip', 24, 44)
+      onProgress(p)
+      if (p < 1) requestAnimationFrame(frame)
+      else rec.stop()
+    }
+    frame()
+  })
+}
+function saveBlob(blob: Blob, name: string) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+}
+
+export function MediaDownloader({ open, onClose, anchor, accent, onSaved }: { open: boolean; onClose: () => void; anchor: React.RefObject<HTMLElement | null>; accent: string; onSaved: (name: string) => void }) {
+  const [scanning, setScanning] = useState(false)
+  const [items, setItems] = useState<Media[]>([])
+  const [quality, setQuality] = useState<Record<string, string>>({})
+  const [merge, setMerge] = useState(true)
+  const [prog, setProg] = useState<Record<string, number>>({})
+  const [done, setDone] = useState<Record<string, boolean>>({})
+
+  useEffect(() => {
+    if (!open) return
+    setScanning(true)
+    setDone({})
+    setProg({})
+    const t = setTimeout(() => {
+      const real: Media[] = []
+      document.querySelectorAll<HTMLMediaElement>('video, audio').forEach((m, i) => {
+        const url = m.currentSrc || m.src
+        if (url) real.push({ id: 'real' + i, name: decodeURIComponent(url.split('/').pop()?.split('?')[0] || `media-${i}`), kind: m.tagName === 'VIDEO' ? 'video' : 'audio', qualities: ['Original'], size: '', url })
+      })
+      const demo: Media[] = [
+        { id: 'd1', name: 'sample-clip.webm', kind: 'video', qualities: ['1080p', '720p', '480p'], size: '≈ 0.2 MB', demo: true },
+        { id: 'd2', name: 'sample-tone.wav', kind: 'audio', qualities: ['High', 'Medium'], size: '≈ 0.09 MB', demo: true },
+      ]
+      const list = [...real, ...demo]
+      setItems(list)
+      setQuality(Object.fromEntries(list.map((m) => [m.id, m.qualities[0]])))
+      setScanning(false)
+    }, 1500)
+    return () => clearTimeout(t)
+  }, [open])
+
+  async function start(m: Media) {
+    setProg((p) => ({ ...p, [m.id]: 0.02 }))
+    try {
+      let blob: Blob
+      let name = m.name
+      if (m.url) {
+        const r = await fetch(m.url)
+        blob = await r.blob()
+        setProg((p) => ({ ...p, [m.id]: 1 }))
+      } else if (m.kind === 'audio') {
+        for (let i = 1; i <= 10; i++) {
+          await new Promise((r) => setTimeout(r, 90))
+          setProg((p) => ({ ...p, [m.id]: i / 10 }))
+        }
+        blob = wavBlob()
+      } else {
+        blob = await recordCanvasVideo(2000, (p) => setProg((s) => ({ ...s, [m.id]: Math.max(0.02, p) })))
+      }
+      if (m.kind === 'video' && merge) name = name.replace(/(\.\w+)?$/, '-merged$1')
+      saveBlob(blob, name)
+      setDone((d) => ({ ...d, [m.id]: true }))
+      onSaved(name)
+    } catch {
+      setProg((p) => ({ ...p, [m.id]: 0 }))
+    }
+  }
+
+  return (
+    <Popover open={open} onClose={onClose} anchor={anchor} width={460} label="Media download">
+      <div className="flex items-center justify-between">
+        <h2 className="text-xl font-semibold">Media download</h2>
+        <button type="button" aria-label="Close" onClick={onClose} className="grid size-8 place-items-center rounded-lg hover:bg-gray-100"><X className="size-5" /></button>
+      </div>
+      {scanning ? (
+        <div className="py-10 text-center">
+          <div className="relative mx-auto mb-4 h-16 w-16">
+            <span className="absolute inset-0 animate-ping rounded-full opacity-30" style={{ background: accent }} />
+            <span className="absolute inset-2 grid place-items-center rounded-full text-white" style={{ background: accent }}><ScanLine className="size-7" /></span>
+          </div>
+          <p className="text-[16px] text-gray-600">Scanning this page for video and audio…</p>
+        </div>
+      ) : (
+        <>
+          <p className="mt-1 text-sm text-gray-500">Found {items.length} file{items.length === 1 ? '' : 's'} on this page.</p>
+          <label className="mt-3 flex cursor-pointer items-center justify-between rounded-xl bg-gray-50 px-3.5 py-3 text-[15px]">
+            <span className="flex items-center gap-2"><Layers className="size-4 text-gray-600" />Merge video and audio streams</span>
+            <span className="relative h-6 w-11 rounded-full transition-colors duration-300" style={{ background: merge ? accent : '#d1d5db' }}>
+              <input type="checkbox" checked={merge} onChange={(e) => setMerge(e.target.checked)} className="peer absolute inset-0 cursor-pointer opacity-0" aria-label="Merge streams" />
+              <span className="absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]" style={{ transform: merge ? 'translateX(20px)' : undefined }} />
+            </span>
+          </label>
+          <ul className="mt-2 divide-y divide-gray-100">
+            {items.map((m, i) => (
+              <li key={m.id} className="row-in py-3.5" style={{ animationDelay: `${i * 70}ms` }}>
+                <div className="flex items-center gap-3">
+                  <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-gray-100">{m.kind === 'video' ? <FileVideo className="size-6 text-sky-600" strokeWidth={1.6} /> : <FileAudio className="size-6 text-violet-600" strokeWidth={1.6} />}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[16px]">{m.name}</div>
+                    <div className="text-sm text-gray-500">{m.kind === 'video' ? 'Video' : 'Audio'}{m.size ? ` · ${m.size}` : ''}{m.demo ? ' · sample' : ''}</div>
+                  </div>
+                  <select value={quality[m.id]} onChange={(e) => setQuality((q) => ({ ...q, [m.id]: e.target.value }))} aria-label={`Quality for ${m.name}`} className="h-9 rounded-lg bg-gray-100 px-2 text-sm outline-none">
+                    {m.qualities.map((q) => <option key={q}>{q}</option>)}
+                  </select>
+                  <button type="button" aria-label={`Download ${m.name}`} disabled={prog[m.id] > 0 && !done[m.id]} onClick={() => start(m)} className="grid size-10 place-items-center rounded-xl text-white transition-all duration-200 hover:scale-105 active:scale-90 disabled:opacity-60" style={{ background: done[m.id] ? '#16a34a' : accent }}>
+                    {done[m.id] ? <Check className="size-5" strokeWidth={3} /> : <Download className="size-5" />}
+                  </button>
+                </div>
+                {prog[m.id] > 0 && (
+                  <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-gray-100">
+                    <div className="h-full rounded-full transition-[width] duration-150" style={{ width: `${(done[m.id] ? 1 : prog[m.id]) * 100}%`, background: done[m.id] ? '#16a34a' : accent }} />
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs leading-snug text-gray-400">Files are saved straight to your device. Sample files are generated here so you can try the flow.</p>
+        </>
+      )}
+    </Popover>
+  )
+}
+
+/* ---------- snapshot ---------- */
+type Rect = { x: number; y: number; w: number; h: number }
+export function SnapshotTool({ onClose, accent, say }: { onClose: () => void; accent: string; say: (m: string) => void }) {
+  const [phase, setPhase] = useState<'select' | 'busy' | 'result' | 'edit'>('select')
+  const [rect, setRect] = useState<Rect | null>(null)
+  const start = useRef<{ x: number; y: number } | null>(null)
+  const [shot, setShot] = useState<HTMLCanvasElement | null>(null)
+  const [flash, setFlash] = useState(false)
+  const [url, setUrl] = useState('')
+  const editRef = useRef<HTMLCanvasElement>(null)
+  const history = useRef<ImageData[]>([])
+  const [color, setColor] = useState('#ef4444')
+
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  }, [onClose])
+
+  async function capture(r: Rect) {
+    setPhase('busy')
+    await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)))
+    try {
+      const urls = new Set<string>()
+      document.querySelectorAll<HTMLElement>('*').forEach((el) => {
+        const m = /url\("?(https?:[^")]+)"?\)/.exec(el.style.backgroundImage || '')
+        if (m) urls.add(m[1])
+        if (el instanceof HTMLImageElement && el.src.startsWith('http')) urls.add(el.src)
+      })
+      const data = new Map<string, string>()
+      await Promise.all([...urls].map(async (u) => {
+        try {
+          const blob = await (await fetch(u, { mode: 'cors', cache: 'reload' })).blob()
+          const d = await new Promise<string>((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.readAsDataURL(blob) })
+          data.set(u, d)
+        } catch {}
+      }))
+      const full = await html2canvas(document.body, {
+        onclone: (doc) => {
+          doc.querySelectorAll<HTMLElement>('*').forEach((el) => {
+            const m = /url\("?(https?:[^")]+)"?\)/.exec(el.style.backgroundImage || '')
+            if (m && data.has(m[1])) el.style.backgroundImage = `url("${data.get(m[1])}")`
+            if (el instanceof HTMLImageElement && data.has(el.src)) el.src = data.get(el.src)!
+          })
+        },
+        useCORS: true,
+        backgroundColor: null,
+        scale: window.devicePixelRatio || 1,
+        x: window.scrollX,
+        y: window.scrollY,
+        width: window.innerWidth,
+        height: window.innerHeight,
+        ignoreElements: (el) => (el as HTMLElement).dataset?.snap === '1',
+      })
+      const k = full.width / window.innerWidth
+      const out = document.createElement('canvas')
+      out.width = Math.max(1, Math.round(r.w * k))
+      out.height = Math.max(1, Math.round(r.h * k))
+      out.getContext('2d')!.drawImage(full, r.x * k, r.y * k, r.w * k, r.h * k, 0, 0, out.width, out.height)
+      setShot(out)
+      setUrl(out.toDataURL('image/png'))
+      setFlash(true)
+      setTimeout(() => setFlash(false), 350)
+      setPhase('result')
+    } catch {
+      say('Could not capture this area')
+      onClose()
+    }
+  }
+
+  function down(e: React.PointerEvent) {
+    if (phase !== 'select') return
+    ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
+    start.current = { x: e.clientX, y: e.clientY }
+    setRect({ x: e.clientX, y: e.clientY, w: 0, h: 0 })
+  }
+  function move(e: React.PointerEvent) {
+    const s = start.current
+    if (!s || phase !== 'select') return
+    setRect({ x: Math.min(s.x, e.clientX), y: Math.min(s.y, e.clientY), w: Math.abs(e.clientX - s.x), h: Math.abs(e.clientY - s.y) })
+  }
+  function up() {
+    const r = rect
+    start.current = null
+    if (r && r.w > 20 && r.h > 20) capture(r)
+    else setRect(null)
+  }
+
+  // edit canvas setup
+  useEffect(() => {
+    if (phase !== 'edit' || !shot || !editRef.current) return
+    const c = editRef.current
+    c.width = shot.width
+    c.height = shot.height
+    c.getContext('2d')!.drawImage(shot, 0, 0)
+    history.current = []
+  }, [phase, shot])
+  function drawStart(e: React.PointerEvent<HTMLCanvasElement>) {
+    const c = editRef.current!
+    const ctx = c.getContext('2d')!
+    history.current.push(ctx.getImageData(0, 0, c.width, c.height))
+    c.setPointerCapture(e.pointerId)
+    const b = c.getBoundingClientRect()
+    const sx = c.width / b.width
+    ctx.strokeStyle = color
+    ctx.lineWidth = 4 * sx
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    ctx.beginPath()
+    ctx.moveTo((e.clientX - b.left) * sx, (e.clientY - b.top) * sx)
+    c.onpointermove = (ev) => {
+      ctx.lineTo((ev.clientX - b.left) * sx, (ev.clientY - b.top) * sx)
+      ctx.stroke()
+    }
+    c.onpointerup = () => {
+      c.onpointermove = null
+      c.onpointerup = null
+    }
+  }
+  function undo() {
+    const c = editRef.current!
+    const prev = history.current.pop()
+    if (prev) c.getContext('2d')!.putImageData(prev, 0, 0)
+  }
+  function finalCanvas() {
+    return phase === 'edit' && editRef.current ? editRef.current : shot!
+  }
+  function done() {
+    if (phase === 'edit' && editRef.current) setUrl(editRef.current.toDataURL('image/png'))
+    setPhase('result')
+    if (editRef.current) {
+      const c = document.createElement('canvas')
+      c.width = editRef.current.width
+      c.height = editRef.current.height
+      c.getContext('2d')!.drawImage(editRef.current, 0, 0)
+      setShot(c)
+    }
+  }
+  function save() {
+    finalCanvas().toBlob((b) => {
+      if (b) {
+        saveBlob(b, `snapshot-${Date.now()}.png`)
+        say('Snapshot saved')
+      }
+    })
+  }
+  function copy() {
+    finalCanvas().toBlob(async (b) => {
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': b! })])
+        say('Snapshot copied')
+      } catch {
+        say('Copy is not allowed here. Use Save instead.')
+      }
+    })
+  }
+
+  const dim = 'rgba(8,10,20,0.55)'
+  return (
+    <div data-snap="1" className="fixed inset-0 z-[70]">
+      {phase === 'select' || phase === 'busy' ? (
+        <div className="absolute inset-0 cursor-crosshair touch-none" onPointerDown={down} onPointerMove={move} onPointerUp={up} style={{ background: rect && rect.w > 0 ? 'transparent' : dim }}>
+          {rect && rect.w > 0 && (
+            <div className="absolute" style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h, boxShadow: `0 0 0 9999px ${dim}`, outline: `2px dashed #fff`, outlineOffset: 0 }}>
+              <span className="absolute -top-7 left-0 rounded-md bg-black/70 px-2 py-0.5 text-xs text-white">{Math.round(rect.w)} × {Math.round(rect.h)}</span>
+              {['-left-1 -top-1', '-right-1 -top-1', '-left-1 -bottom-1', '-right-1 -bottom-1'].map((c) => <span key={c} className={`absolute size-2.5 rounded-sm bg-white ${c}`} />)}
+            </div>
+          )}
+          {!rect && (
+            <div className="pointer-events-none absolute inset-x-0 top-[38%] text-center">
+              <div className="anim-pop text-[44px] font-light text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.5)]">Crop to snap</div>
+              <div className="mt-2 text-white/80">Drag to select an area. Esc to cancel.</div>
+            </div>
+          )}
+          <div className="absolute top-5 left-1/2 flex -translate-x-1/2 gap-2" onPointerDown={(e) => e.stopPropagation()}>
+            <button type="button" onClick={() => capture({ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight })} className="rounded-xl bg-white px-4 py-2 text-[15px] font-medium text-gray-900 shadow-lg transition hover:scale-105 active:scale-95">Capture visible page</button>
+            <button type="button" onClick={onClose} className="rounded-xl bg-white/90 px-3 py-2 text-[15px] text-gray-900 shadow-lg transition hover:scale-105 active:scale-95">Cancel</button>
+          </div>
+          {phase === 'busy' && <div className="absolute inset-0 grid place-items-center"><span className="size-10 animate-spin rounded-full border-4 border-white/30 border-t-white" /></div>}
+        </div>
+      ) : (
+        <div className="absolute inset-0 grid place-items-center bg-black/55 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+          <div className="anim-pop w-[min(92vw,720px)] rounded-2xl bg-white p-5 shadow-[0_20px_60px_rgba(0,0,0,0.4)]">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-xl font-semibold">{phase === 'edit' ? 'Edit snapshot' : 'Snapshot'}</h2>
+              <button type="button" aria-label="Close" onClick={onClose} className="grid size-8 place-items-center rounded-lg hover:bg-gray-100"><X className="size-5" /></button>
+            </div>
+            <div className="grid max-h-[55vh] place-items-center overflow-auto rounded-xl bg-[conic-gradient(#f3f4f6_25%,#fff_0_50%,#f3f4f6_0_75%,#fff_0)] bg-[length:20px_20px] p-2">
+              {phase === 'edit' ? (
+                <canvas ref={editRef} onPointerDown={drawStart} className="max-h-[50vh] max-w-full cursor-crosshair touch-none rounded-md shadow" />
+              ) : (
+                <img src={url} alt="Captured area" className="max-h-[50vh] max-w-full rounded-md shadow" />
+              )}
+            </div>
+            {phase === 'edit' ? (
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2">
+                  {['#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#111827', '#ffffff'].map((c) => (
+                    <button key={c} type="button" aria-label={`Pen ${c}`} onClick={() => setColor(c)} className="size-7 rounded-full border border-gray-300 transition hover:scale-110" style={{ background: c, boxShadow: color === c ? `0 0 0 3px ${accent}` : undefined }} />
+                  ))}
+                </div>
+                <button type="button" onClick={undo} className="inline-flex h-10 items-center gap-2 rounded-xl bg-gray-100 px-4 hover:bg-gray-200"><Undo2 className="size-4" />Undo</button>
+                <button type="button" onClick={done} className="ml-auto inline-flex h-10 items-center gap-2 rounded-xl px-5 font-medium text-white" style={{ background: accent }}><Check className="size-4" />Done</button>
+              </div>
+            ) : (
+              <div className="mt-4 flex flex-wrap items-center gap-2.5">
+                <button type="button" onClick={() => setPhase('edit')} className="inline-flex h-11 items-center gap-2 rounded-xl bg-gray-100 px-5 transition hover:bg-gray-200 active:scale-95"><Pencil className="size-4" />Edit</button>
+                <button type="button" onClick={save} className="inline-flex h-11 items-center gap-2 rounded-xl px-5 font-medium text-white transition hover:brightness-110 active:scale-95" style={{ background: accent }}><Save className="size-4" />Save</button>
+                <button type="button" onClick={copy} className="inline-flex h-11 items-center gap-2 rounded-xl bg-gray-100 px-5 transition hover:bg-gray-200 active:scale-95"><Copy className="size-4" />Copy</button>
+                <button type="button" onClick={() => { setRect(null); setShot(null); setPhase('select') }} className="ml-auto inline-flex h-11 items-center gap-2 rounded-xl px-4 text-gray-600 transition hover:bg-gray-100"><RotateCcw className="size-4" />Retake</button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      {flash && <div className="pointer-events-none absolute inset-0 animate-[flash_0.35s_ease-out_both] bg-white" />}
+    </div>
+  )
+}
+

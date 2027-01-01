@@ -1,0 +1,1069 @@
+import { createFileRoute } from '@tanstack/react-router'
+import { page } from '@whop/cli/pages'
+import {
+  ArrowLeft,
+  ArrowRight,
+  Camera,
+  Download,
+  LayoutGrid,
+  Minus,
+  Plus,
+  RotateCw,
+  Search,
+  SlidersHorizontal,
+  Smile,
+  Sparkles,
+  Square,
+  Sun,
+  X,
+  Box,
+  EllipsisVertical,
+  Moon,
+  Pencil,
+  Settings,
+  VolumeX,
+  Star,
+  Heart,
+  SquarePen,
+  History,
+  Ellipsis,
+  Pin,
+  Newspaper,
+  Lightbulb,
+  Check,
+  ChevronDown,
+  House,
+  Plane,
+  PanelTop,
+  Folder,
+  Lock,
+  Clapperboard,
+  EllipsisVertical as MoreV,
+  FileVideo,
+  type LucideIcon,
+} from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { AiPanel } from '../components/ai-panel'
+import { AiBox } from '../components/ai-box'
+import { CSE_ID, GoogleResults } from '../components/google-cse'
+import { searchWeb, type Result } from '../server/search'
+import { ExtensionsMenu, MediaDownloader, SiteMenu, SnapshotTool, type Ext } from '../components/browser-tools'
+import { siDiscord, siFacebook, siGmail, siGooglecalendar, siGooglegemini, siGoogletranslate, siInstagram, siMessenger, siReddit, siTelegram, siWhatsapp, siX, siYoutube, siYoutubemusic } from 'simple-icons'
+
+const WALLPAPER = 'https://assets-2-prod.whop.com/public/uploads/2027-01-01/9ebdbc0e-6f08-4738-9a5d-d98240fcd524/image.png'
+
+const CDN = 'https://assets-2-prod.whop.com/public/uploads/2027-01-01/'
+const CRAWL_LOGO = 'https://assets-2-prod.whop.com/public/uploads/2027-01-01/fc72ce03-d5ba-4181-a3d9-a6575be15f60/image.webp'
+const IMG = {
+  globe: WALLPAPER,
+  sleigh: CDN + 'a1aa851f-08fa-487f-9587-f139321e2218/image.png',
+  stocking: CDN + 'e85c4038-931b-47c2-8dd2-c3cd6c5b73a1/image.png',
+  lights: CDN + 'fdcd44ff-3315-4fe2-a1f5-13d946c28ab8/image.png',
+}
+const CLASSIC_BGS = [
+  'linear-gradient(155deg,#090d24 0%,#1e1b4b 60%,#431407 100%)',
+  'linear-gradient(135deg,#0f172a,#312e81 65%,#7c2d12)',
+  'linear-gradient(135deg,#1e293b,#0f766e)',
+]
+
+type ThemeId = 'winterfest' | 'christmas' | 'classic' | 'aurora' | 'sakura' | 'neon' | 'forest'
+const THEMES: Record<ThemeId, { label: string; thumb: string; walls: string[]; tabs: string; omni: string; accent: string; accentSoft: string }> = {
+  winterfest: { label: 'Winterfest', thumb: IMG.sleigh, walls: [IMG.globe, IMG.sleigh, IMG.stocking], tabs: '#f8cddd', omni: '#efc3d5', accent: '#ff0f6b', accentSoft: '#f3d0de' },
+  christmas: { label: 'Christmas Li...', thumb: IMG.lights, walls: [IMG.lights, IMG.sleigh, IMG.stocking], tabs: '#cfd6f5', omni: '#d9def6', accent: '#5b5bf0', accentSoft: '#d9def6' },
+  aurora: { label: 'Aurora', thumb: CDN + '106815f4-0ce8-4bef-9b4c-1f2c4bbdeb81/image.png', walls: [CDN + '106815f4-0ce8-4bef-9b4c-1f2c4bbdeb81/image.png'], tabs: '#c9ece1', omni: '#d6f1e8', accent: '#0f9d77', accentSoft: '#cdeee3' },
+  sakura: { label: 'Sakura', thumb: CDN + 'c379a3d7-e3e3-4cba-a2cf-97c0a2e76961/image.png', walls: [CDN + 'c379a3d7-e3e3-4cba-a2cf-97c0a2e76961/image.png'], tabs: '#fbd6e4', omni: '#fbe0ea', accent: '#e0527f', accentSoft: '#f9d5e2' },
+  neon: { label: 'Neon City', thumb: CDN + 'fac11b35-5b50-4dc0-891d-6d5599078351/image.png', walls: [CDN + 'fac11b35-5b50-4dc0-891d-6d5599078351/image.png'], tabs: '#d9cdf5', omni: '#e3d9f8', accent: '#9333ea', accentSoft: '#e3d5f7' },
+  forest: { label: 'Misty Forest', thumb: CDN + 'ef8e69bc-bc94-415e-80af-8194aa74583c/image.png', walls: [CDN + 'ef8e69bc-bc94-415e-80af-8194aa74583c/image.png'], tabs: '#d4e3cc', omni: '#e0ecd9', accent: '#4d8a3c', accentSoft: '#d8e8d0' },
+  classic: { label: 'Classic', thumb: CLASSIC_BGS[0], walls: CLASSIC_BGS, tabs: '#e4e4ec', omni: '#ececf3', accent: '#7c3aed', accentSoft: '#e4dcf7' },
+}
+
+type AppItem = { id: string; label: string; group: string; color: string; glyph: string; url: string; on: boolean; more?: boolean }
+const APPS: AppItem[] = [
+  { id: 'chatgpt', label: 'ChatGPT', group: 'AI Services', color: '#10a37f', glyph: 'C', url: 'https://chatgpt.com', on: false },
+  { id: 'gemini', label: 'Gemini', group: 'AI Services', color: '#6366f1', glyph: '✦', url: 'https://gemini.google.com', on: false },
+  { id: 'calendar', label: 'Calendar', group: 'Google Services', color: '#3b82f6', glyph: '31', url: 'https://calendar.google.com', on: false },
+  { id: 'gmail', label: 'Gmail', group: 'Google Services', color: '#ea4335', glyph: 'M', url: 'https://mail.google.com', on: false },
+  { id: 'translate', label: 'Translate', group: 'Google Services', color: '#4285f4', glyph: 'G', url: 'https://translate.google.com', on: false },
+  { id: 'messenger', label: 'Facebook Messenger', group: 'Messengers', color: '#0a7cff', glyph: 'm', url: 'https://www.messenger.com', on: false },
+  { id: 'whatsapp', label: 'WhatsApp', group: 'Messengers', color: '#22c55e', glyph: 'W', url: 'https://web.whatsapp.com', on: true },
+  { id: 'telegram', label: 'Telegram', group: 'Messengers', color: '#2aabee', glyph: 'T', url: 'https://web.telegram.org', on: false },
+  { id: 'discord', label: 'Discord', group: 'Messengers', color: '#5865f2', glyph: 'D', url: 'https://discord.com/app', on: false, more: true },
+  { id: 'slack', label: 'Slack', group: 'Messengers', color: '#611f69', glyph: 'S', url: 'https://slack.com', on: false, more: true },
+  { id: 'instagram', label: 'Instagram', group: 'Social Media', color: '#e1306c', glyph: 'ig', url: 'https://www.instagram.com', on: true },
+  { id: 'youtube', label: 'YouTube', group: 'Social Media', color: '#ef4444', glyph: '▶', url: 'https://www.youtube.com', on: true },
+  { id: 'x', label: 'X', group: 'Social Media', color: '#111111', glyph: 'X', url: 'https://x.com', on: false },
+  { id: 'facebook', label: 'Facebook', group: 'Social Media', color: '#1877f2', glyph: 'f', url: 'https://www.facebook.com', on: false, more: true },
+  { id: 'reddit', label: 'Reddit', group: 'Social Media', color: '#ff4500', glyph: 'r', url: 'https://www.reddit.com', on: false, more: true },
+  { id: 'player', label: 'Player', group: 'Special Features', color: '#ef4444', glyph: '♫', url: 'https://music.youtube.com', on: false },
+]
+type ToolItem = { id: string; label: string; icon: LucideIcon; on: boolean; rail: boolean; dropdown?: boolean }
+const TOOLS: ToolItem[] = [
+  { id: 'speeddial', label: 'Speed Dial', icon: LayoutGrid, on: false, rail: false },
+  { id: 'bookmarks', label: 'Bookmarks', icon: Heart, on: true, rail: true, dropdown: true },
+  { id: 'news', label: 'Personal news', icon: Newspaper, on: false, rail: false },
+  { id: 'pinboards', label: 'Pinboards', icon: SquarePen, on: true, rail: true },
+  { id: 'tabs', label: 'Tabs', icon: PanelTop, on: false, rail: false },
+  { id: 'history', label: 'History', icon: History, on: true, rail: true, dropdown: true },
+  { id: 'downloads', label: 'Downloads', icon: Download, on: true, rail: true },
+  { id: 'extensions', label: 'Extensions', icon: Box, on: true, rail: true },
+  { id: 'settings', label: 'Settings', icon: Settings, on: true, rail: true },
+  { id: 'tutorials', label: 'Tutorials', icon: Lightbulb, on: false, rail: false },
+]
+const WORKSPACES = [
+  { id: 1, label: 'Workspace 1', icon: House },
+  { id: 2, label: 'Workspace 2', icon: Star },
+  { id: 3, label: 'Workspace 3', icon: Plane },
+]
+const EMBED: Record<string, string> = {
+  youtube: 'https://www.youtube.com/embed?listType=search&list=trending',
+}
+const ENGINES = {
+  crawl: { label: 'Crawl Search', url: 'https://duckduckgo.com/?q=', ph: 'Search with Crawl' },
+  google: { label: 'Google Search', url: 'https://www.google.com/search?q=', ph: 'Search the web' },
+  bing: { label: 'Bing Search', url: 'https://www.bing.com/search?q=', ph: 'Search with Bing' },
+  ai: { label: 'Crawl AI', url: 'https://duck.ai/?q=', ph: 'Ask Crawl AI anything' },
+} as const
+const APP_GROUPS = ['AI Services', 'Google Services', 'Messengers', 'Social Media', 'Special Features']
+
+// Set to false to show the text results instead of the reserved browser-engine frame.
+const RESERVE_FRAME = true
+
+export const Route = createFileRoute('/')({
+  staticData: page('pg_3240330a55e2'),
+  head: () => ({
+    meta: [
+      { title: 'Speed Dial — Basil & Laurel Studios' },
+      { property: 'og:image', content: WALLPAPER },
+    ],
+  }),
+  component: Home,
+})
+
+type Tab = { id: number; title: string; kind: 'dial' | 'google' | 'settings' | 'page' }
+
+function hostPost(msg: Record<string, unknown>) {
+  const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
+  if (host) host.postMessage(JSON.stringify(msg))
+}
+
+function Home() {
+  const [tabs, setTabs] = useState<Tab[]>([{ id: 1, title: 'Speed Dial', kind: 'dial' }])
+  const [active, setActive] = useState(1)
+  const nextId = useRef(2)
+  const [q, setQ] = useState('')
+  const [addr, setAddr] = useState('')
+  const [toast, setToast] = useState('')
+  const [extra, setExtra] = useState<{ name: string; url: string }[]>([])
+  const [spin, setSpin] = useState(false)
+  const [temp] = useState(18)
+  const [panel, setPanel] = useState<'none' | 'setup' | 'ai'>('none')
+  const [theme, setTheme] = useState<ThemeId>('winterfest')
+  const [wall, setWall] = useState(0)
+  const [themeSounds, setThemeSounds] = useState(false)
+  const [forceDark, setForceDark] = useState(false)
+  const [lucid, setLucid] = useState(true)
+  const [lucidLevel, setLucidLevel] = useState(5)
+  const [blockAds, setBlockAds] = useState(true)
+  const [blockTrackers, setBlockTrackers] = useState(true)
+  const T = THEMES[theme]
+  const [appOn, setAppOn] = useState<Record<string, boolean>>(() => Object.fromEntries(APPS.map((a) => [a.id, a.on])))
+  const [toolOn, setToolOn] = useState<Record<string, boolean>>(() => Object.fromEntries(TOOLS.map((t) => [t.id, t.on])))
+  const [toolMode, setToolMode] = useState<Record<string, string>>({ bookmarks: 'Open full page', history: 'Open full page' })
+  const [showSidebar, setShowSidebar] = useState(true)
+  const [autoHide, setAutoHide] = useState(true)
+  const [notify, setNotify] = useState(true)
+  const [workspacesOn, setWorkspacesOn] = useState(true)
+  const [workspace, setWorkspace] = useState(2)
+  const [moreOpen, setMoreOpen] = useState<Record<string, boolean>>({})
+  const [railHover, setRailHover] = useState(false)
+  const [setupOpen, setSetupOpen] = useState(false)
+  const [openApp, setOpenApp] = useState<string | null>(null)
+  const [engine, setEngine] = useState<'crawl' | 'google' | 'bing' | 'ai'>('google')
+  const [snapOpen, setSnapOpen] = useState(false)
+  const [mediaOpen, setMediaOpen] = useState(false)
+  const [extOpen, setExtOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [exts, setExts] = useState<Ext[]>([])
+  const [dragId, setDragId] = useState<number | null>(null)
+  const [overId, setOverId] = useState<number | null>(null)
+  const mediaBtn = useRef<HTMLButtonElement>(null)
+  const extBtn = useRef<HTMLButtonElement>(null)
+  const menuBtn = useRef<HTMLButtonElement>(null)
+  const [panelKey, setPanelKey] = useState(0)
+  const [sideW, setSideW] = useState(392)
+  const [easyW, setEasyW] = useState(466)
+  const [dlOpen, setDlOpen] = useState(false)
+  const [dlPos, setDlPos] = useState({ left: 0, top: 0, arrow: 40, width: 630 })
+  const [downloads, setDownloads] = useState<{ id: number; name: string; status: string; ok: boolean }[]>([])
+  const sideRef = useRef<HTMLDivElement>(null)
+  const easyRef = useRef<HTMLElement>(null)
+  const dlRef = useRef<HTMLDivElement>(null)
+  const dlBtn = useRef<HTMLButtonElement>(null)
+  const engRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const [ind, setInd] = useState({ left: 0, width: 0 })
+  const railVisible = showSidebar && (!autoHide || railHover || setupOpen || !!openApp)
+
+  useEffect(() => {
+    try {
+      setExtra(JSON.parse(localStorage.getItem('dial-extra') || '[]'))
+      const saved = JSON.parse(localStorage.getItem('dial-theme') || 'null')
+      if (saved && THEMES[saved.theme as ThemeId]) {
+        setTheme(saved.theme)
+        setWall(saved.wall || 0)
+      }
+    } catch {}
+  }, [])
+
+  useEffect(() => {
+    function onDown(e: MouseEvent) {
+      const t = e.target as HTMLElement
+      if (t.closest('[data-keep]')) return
+      if ((setupOpen || openApp) && sideRef.current && !sideRef.current.contains(t)) {
+        setSetupOpen(false)
+        setOpenApp(null)
+      }
+      if (panel === 'setup' && easyRef.current && !easyRef.current.contains(t)) setPanel('none')
+      if (dlOpen && dlRef.current && !dlRef.current.contains(t)) setDlOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [setupOpen, openApp, panel, dlOpen])
+
+  useLayoutEffect(() => {
+    function measure() {
+      const el = engRefs.current[engine]
+      if (el) setInd({ left: el.offsetLeft, width: el.offsetWidth })
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [engine, panel, openApp, setupOpen])
+
+  function startResize(e: React.PointerEvent, start: number, set: (n: number) => void, dir: 1 | -1) {
+    e.preventDefault()
+    const x0 = e.clientX
+    const max = Math.floor(window.innerWidth / 2)
+    document.body.style.cursor = 'col-resize'
+    function move(ev: PointerEvent) {
+      set(Math.max(300, Math.min(max, start + (ev.clientX - x0) * dir)))
+    }
+    function up() {
+      document.body.style.cursor = ''
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
+  function openDownloads() {
+    const r = dlBtn.current?.getBoundingClientRect()
+    if (r) {
+      const width = Math.min(630, window.innerWidth - 24)
+      const cx = r.left + r.width / 2
+      const left = Math.max(12, Math.min(window.innerWidth - width - 12, cx - width + 70))
+      setDlPos({ left, top: r.bottom + 12, arrow: cx - left - 9, width })
+    }
+    setDlOpen((o) => !o)
+  }
+
+  function applyTheme(t: ThemeId, w = 0) {
+    setTheme(t)
+    setWall(w)
+    try {
+      localStorage.setItem('dial-theme', JSON.stringify({ theme: t, wall: w }))
+    } catch {}
+  }
+  function togglePanel(p: 'setup' | 'ai') {
+    setPanel((cur) => (cur === p ? 'none' : p))
+  }
+  function say(m: string) {
+    setToast(m)
+    setTimeout(() => setToast(''), 1700)
+  }
+  const [res, setRes] = useState<{ q: string; items: Result[]; loading: boolean; error?: string } | null>(null)
+  async function runSearch(q: string) {
+    setRes({ q, items: [], loading: true })
+    setTabs((t) => t.map((x) => (x.id === active ? { ...x, title: q.slice(0, 22), kind: 'page' } : x)))
+    if (CSE_ID && engine === 'google') { setRes({ q, items: [], loading: false }); return }
+    const r = await searchWeb({ data: { q } })
+    setRes({ q, items: r.results, loading: false, error: r.error })
+  }
+  const [hist, setHist] = useState<{ q: string }[]>([{ q: '' }])
+  const [hi, setHi] = useState(0)
+  function visit(q: string) {
+    setHist((h) => [...h.slice(0, hi + 1), { q }])
+    setHi((i) => i + 1)
+  }
+  function nav(d: number) {
+    const n = hi + d
+    if (n < 0 || n >= hist.length) return
+    setHi(n)
+    const q = hist[n].q
+    if (q) runSearch(q)
+    else { setRes(null); setTabs((t) => t.map((x) => (x.id === active ? { ...x, title: 'Speed Dial', kind: 'dial' } : x))) }
+  }
+  function go(text: string) {
+    const t = text.trim()
+    if (!t) return
+    const isUrl = /^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(\/\S*)?$/i.test(t)
+    const url = isUrl ? (t.startsWith('http') ? t : `https://${t}`) : `${ENGINES[engine].url}${encodeURIComponent(t)}`
+    const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
+    if (host) {
+      host.postMessage(JSON.stringify({ type: 'navigate', url, title: t.slice(0, 22) }))
+      setTabs((list) => list.map((x) => (x.id === active ? { ...x, title: t.slice(0, 22), kind: 'page' } : x)))
+      return
+    }
+    if (isUrl) window.open(url, '_blank', 'noopener')
+    else { visit(t); runSearch(t) }
+  }
+  function newTab(afterId?: number) {
+    const id = nextId.current++
+    setTabs((t) => {
+      const i = afterId == null ? t.length - 1 : t.findIndex((x) => x.id === afterId)
+      const n = [...t]
+      n.splice(i + 1, 0, { id, title: 'Speed Dial', kind: 'dial' })
+      return n
+    })
+    setActive(id)
+    setRes(null)
+  }
+  function closeTab(id: number) {
+    setTabs((t) => {
+      if (t.length === 1) return t
+      const rest = t.filter((x) => x.id !== id)
+      if (id === active) setActive(rest[rest.length - 1].id)
+      return rest
+    })
+  }
+  function addSite() {
+    const u = window.prompt('Website address', 'example.com')
+    if (!u) return
+    const url = u.startsWith('http') ? u : `https://${u}`
+    let name = u
+    try {
+      name = new URL(url).hostname.replace(/^www\./, '')
+    } catch {}
+    const next = [...extra, { name, url }]
+    setExtra(next)
+    try {
+      localStorage.setItem('dial-extra', JSON.stringify(next))
+    } catch {}
+  }
+
+  const current = tabs.find((t) => t.id === active)
+  const frameRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
+    if (!host) return
+    const send = () => {
+      const el = frameRef.current
+      if (!el) return
+      const r = el.getBoundingClientRect()
+      host.postMessage(JSON.stringify({ type: 'rect', x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }))
+    }
+    send()
+    window.addEventListener('resize', send)
+    const t = setTimeout(send, 300)
+    return () => { window.removeEventListener('resize', send); clearTimeout(t) }
+  }, [])
+
+  useEffect(() => {
+    const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
+    if (!host) return
+    const cur = tabs.find((x) => x.id === active)
+    if (cur && cur.kind === 'page') host.postMessage(JSON.stringify({ type: 'show', url: null }))
+    else host.postMessage(JSON.stringify({ type: 'hide' }))
+  }, [active, tabs])
+
+  const isDial = current?.kind === 'dial'
+
+  return (
+    <div className="flex h-screen min-h-[560px] flex-col overflow-hidden text-[#1d1d1f] select-none" style={{ background: T.tabs,  fontFamily: "'Segoe UI', 'Inter', system-ui, sans-serif" }}>
+      {/* Tab strip */}
+      <div className="flex h-[46px] shrink-0 items-center gap-1 pr-2 pl-2" style={{ background: T.tabs }} onMouseDown={(e) => { if ((e.target as HTMLElement).closest("button")) return; hostPost({ type: "dragstart" }) }}>
+        <button type="button" aria-label="Menu" onClick={() => say('Menu')} className="grid size-8 shrink-0 place-items-center rounded-full">
+          <span className="grid size-6 place-items-center rounded-full text-[13px] font-bold text-white" style={{ background: T.accent }}>O</span>
+        </button>
+        <div role="tablist" className="flex min-w-0 items-center overflow-x-auto py-1 pr-2 [scrollbar-width:none]">
+          {tabs.map((t, i) => {
+            const on = t.id === active
+            return (
+              <div
+                key={t.id}
+                className={`relative flex shrink-0 items-center transition-all duration-200 ${dragId === t.id ? 'scale-95 opacity-40' : ''} ${overId === t.id && dragId !== t.id ? 'translate-x-1.5' : ''}`}
+                draggable
+                onDragStart={(e) => { setDragId(t.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(t.id)) }}
+                onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (overId !== t.id) setOverId(t.id) }}
+                onDragLeave={() => setOverId((o) => (o === t.id ? null : o))}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  if (dragId != null && dragId !== t.id) {
+                    setTabs((list) => {
+                      const from = list.findIndex((x) => x.id === dragId)
+                      const to = list.findIndex((x) => x.id === t.id)
+                      const n = [...list]
+                      const [m] = n.splice(from, 1)
+                      n.splice(to, 0, m)
+                      return n
+                    })
+                  }
+                  setDragId(null)
+                  setOverId(null)
+                }}
+                onDragEnd={() => { setDragId(null); setOverId(null) }}
+              >
+                <div
+                  role="tab"
+                  aria-selected={on}
+                  tabIndex={0}
+                  onClick={() => setActive(t.id)}
+                  onKeyDown={(e) => e.key === 'Enter' && setActive(t.id)}
+                  className={`group relative flex h-[38px] w-[170px] min-w-[110px] cursor-pointer items-center gap-2 px-3 text-[15px] transition-colors duration-200 ${on ? 'rounded-lg bg-white shadow-sm' : 'rounded-lg hover:bg-white/35'} ${!on && i > 0 && tabs[i - 1]?.id !== active ? 'before:absolute before:left-0 before:h-5 before:w-px before:bg-black/10' : ''}`}
+                >
+                  <TabIcon kind={t.kind} />
+                  <span className="min-w-0 flex-1 truncate">{t.title}</span>
+                  {on && (
+                    <button type="button" aria-label="Close tab" onClick={(e) => { e.stopPropagation(); closeTab(t.id) }} className="grid size-5 place-items-center rounded hover:bg-black/10">
+                      <X className="size-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+          <button type="button" aria-label="New tab" title="New tab" onClick={() => newTab()} className="ml-1.5 grid size-8 shrink-0 place-items-center rounded-[10px] bg-gray-900 text-white shadow-[0_2px_6px_rgba(0,0,0,0.25)] transition-all duration-200 hover:-translate-y-px hover:bg-black active:scale-90">
+            <Plus className="size-[18px]" strokeWidth={2.6} />
+          </button>
+        </div>
+        <div className="min-w-0 flex-1" />
+        <div className="ml-2 flex shrink-0 items-center gap-1.5 text-gray-900">
+          <button type="button" aria-label="Minimize" onClick={() => hostPost({ type: 'min' })} className="hidden size-9 place-items-center rounded-[10px] transition hover:bg-black/15 active:scale-90 sm:grid">
+            <Minus className="size-5" />
+          </button>
+          <button type="button" aria-label="Restore" onClick={() => hostPost({ type: 'max' })} className="hidden size-9 place-items-center rounded-[10px] transition hover:bg-black/15 active:scale-90 sm:grid">
+            <Square className="size-4" />
+          </button>
+          <button type="button" aria-label="Close window" onClick={() => hostPost({ type: 'close' })} className="hidden size-9 place-items-center rounded-[10px] transition hover:bg-black/15 active:scale-90 sm:grid">
+            <X className="size-5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Toolbar */}
+      <div className="flex h-[56px] shrink-0 items-center gap-1.5 bg-white px-2.5 shadow-[0_1px_0_rgba(0,0,0,0.06)]">
+        <ToolBtn label="Back" dim={hi <= 0} onClick={() => { hostPost({ type: 'back' }); nav(-1) }}>
+          <ArrowLeft className="size-5" />
+        </ToolBtn>
+        <ToolBtn label="Forward" dim={hi >= hist.length - 1} onClick={() => { hostPost({ type: 'forward' }); nav(1) }}>
+          <ArrowRight className="size-5" />
+        </ToolBtn>
+        <ToolBtn
+          label="Reload"
+          onClick={() => {
+            setSpin(true)
+            setTimeout(() => setSpin(false), 500)
+            hostPost({ type: 'reload' })
+            if (res) runSearch(res.q)
+          }}
+        >
+          <RotateCw className={`size-5 ${spin ? 'animate-spin' : ''}`} />
+        </ToolBtn>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            go(addr)
+          }}
+          className="mx-1 flex h-10 min-w-0 flex-1 items-center gap-3 rounded-lg px-3.5" style={{ background: T.omni }}
+        >
+          <Search className="size-5 shrink-0" />
+          <input value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="Enter search or web address" aria-label="Address" className="min-w-0 flex-1 bg-transparent text-[17px] outline-none select-text placeholder:text-[#3d3d3d]" />
+          <button ref={menuBtn} type="button" aria-label="Site menu" title="Site menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)} className={`grid size-8 shrink-0 place-items-center rounded-lg transition-all duration-200 hover:bg-gray-900 hover:text-white active:scale-90 ${menuOpen ? 'bg-gray-900 text-white' : 'text-gray-800'}`}>
+            <MoreV className="size-[18px]" />
+          </button>
+        </form>
+        <div className="hidden items-center gap-1.5 sm:flex">
+          {exts.filter((x) => x.pinned).map((x) => (
+            <button key={x.id} type="button" title={x.name} aria-label={x.name} onClick={() => say(`${x.name} is running`)} className="anim-pop grid size-9 place-items-center rounded-lg text-sm font-bold text-white transition hover:scale-110 active:scale-90" style={{ background: x.color }}>{x.letter}</button>
+          ))}
+          <ToolBtn label="Snapshot" onClick={() => { setMenuOpen(false); setMediaOpen(false); setExtOpen(false); setSnapOpen(true) }}>
+            <Camera className="size-5" />
+          </ToolBtn>
+          <button ref={mediaBtn} type="button" aria-label="Media download" title="Media download" aria-expanded={mediaOpen} onClick={() => { setExtOpen(false); setMenuOpen(false); setMediaOpen((o) => !o) }} className={`grid size-10 shrink-0 place-items-center rounded-xl shadow-[inset_0_0_0_1px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-px hover:bg-gray-900 hover:text-white active:scale-90 ${mediaOpen ? 'bg-gray-900 text-white' : 'bg-gray-900/[0.08] text-gray-900'}`}>
+            <Clapperboard className="size-5" />
+          </button>
+          <button ref={dlBtn} data-keep type="button" aria-label="Downloads" title="Downloads" aria-expanded={dlOpen} onClick={openDownloads} className={`grid size-10 shrink-0 place-items-center rounded-xl shadow-[inset_0_0_0_1px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-px hover:bg-gray-900 hover:text-white active:scale-90 ${dlOpen ? 'bg-gray-900 text-white' : 'bg-gray-900/[0.08] text-gray-900'}`}>
+            <Download className="size-5" />
+          </button>
+          <button data-keep type="button" aria-label="Easy setup" title="Easy setup" aria-expanded={panel === 'setup'} onClick={() => togglePanel('setup')} className={`grid size-10 shrink-0 place-items-center rounded-xl shadow-[inset_0_0_0_1px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-px hover:bg-gray-900 hover:text-white active:scale-90 ${panel === 'setup' ? 'bg-gray-900 text-white' : 'bg-gray-900/[0.08] text-gray-900'}`}>
+            <SlidersHorizontal className="size-5" />
+          </button>
+          <span className="mx-1 grid size-10 place-items-center rounded-xl bg-[#0aa5b8] text-[17px] font-semibold text-white">A</span>
+        </div>
+        <button ref={extBtn} type="button" aria-label="Extensions" title="Extensions" aria-expanded={extOpen} onClick={() => { setMediaOpen(false); setMenuOpen(false); setExtOpen((o) => !o) }} className={`ml-1 hidden h-11 items-center gap-2.5 rounded-xl px-3 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-px hover:bg-gray-900 hover:text-white active:scale-95 md:flex ${extOpen ? 'bg-gray-900 text-white' : 'bg-gray-900/[0.08] text-gray-900'}`}>
+          <Box className="size-5" />
+          <span className="h-6 w-1.5 rounded-full" style={{ background: T.accent }} />
+        </button>
+        <button data-keep type="button" aria-pressed={panel === 'ai'} onClick={() => togglePanel('ai')} className={`ml-1 hidden h-11 items-center gap-1.5 rounded-xl px-4 text-base font-medium shadow-[inset_0_0_0_1px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-px hover:bg-gray-900 hover:text-white active:scale-95 md:flex ${panel === 'ai' ? 'bg-gray-900 text-white' : 'bg-gray-900/[0.08] text-gray-900'}`}>
+          <Sparkles className="size-[18px]" />
+          AI
+        </button>
+      </div>
+
+      {/* Page */}
+      <div className="relative flex min-h-0 flex-1 bg-white">
+      {showSidebar && (
+        <div
+          ref={sideRef}
+          className={`absolute inset-y-0 left-0 z-30 flex ${railVisible ? '' : 'w-3'}`}
+          onMouseEnter={() => setRailHover(true)}
+          onMouseLeave={() => setRailHover(false)}
+        >
+          {railVisible && (
+            <>
+              <nav aria-label="Sidebar" className="anim-left flex w-12 shrink-0 flex-col items-center justify-between rounded-r-xl bg-white py-3 shadow-[2px_0_10px_rgba(0,0,0,0.06)]">
+                <div className="flex flex-col items-center gap-3">
+                  <button type="button" aria-label="Sidebar setup" title="Sidebar setup" aria-expanded={setupOpen} onClick={() => setSetupOpen((o) => !o)} className="rail-btn rail-in grid size-9 place-items-center rounded-lg hover:bg-black/5" style={setupOpen ? { background: T.accentSoft } : undefined}>
+                    <Star className="size-[22px]" />
+                  </button>
+                  <div className="mt-4 flex flex-col items-center gap-2.5">
+                    {APPS.filter((a) => appOn[a.id]).map((a, i) => (
+                      <button key={a.id} type="button" aria-label={a.label} title={a.label} onClick={() => { setOpenApp(openApp === a.id ? null : a.id); setSetupOpen(false) }} className="rail-btn rail-in grid size-[38px] place-items-center rounded-[11px]" style={{ animationDelay: `${80 + i * 60}ms`, boxShadow: openApp === a.id ? `0 0 0 3px ${T.accent}66` : undefined }}>
+                        <AppLogo id={a.id} size={34} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex flex-col items-center gap-2">
+                  {TOOLS.filter((t) => toolOn[t.id] && t.rail).map((t, i) => (
+                    <button key={t.id} type="button" aria-label={t.label} title={t.label} onClick={() => { setOpenApp(openApp === 'tool:' + t.id ? null : 'tool:' + t.id); setSetupOpen(false) }} className="rail-btn rail-in grid size-9 place-items-center rounded-lg hover:bg-black/5" style={{ animationDelay: `${120 + i * 50}ms`, ...(openApp === 'tool:' + t.id ? { background: T.accentSoft } : {}) }}>
+                      <t.icon className="size-[22px]" strokeWidth={1.6} />
+                    </button>
+                  ))}
+                  <button type="button" aria-label="More" title="Sidebar setup" onClick={() => setSetupOpen((o) => !o)} className="rail-btn rail-in grid size-9 place-items-center rounded-lg hover:bg-black/5" style={{ animationDelay: '420ms' }}>
+                    <Ellipsis className="size-[22px]" />
+                  </button>
+                </div>
+              </nav>
+
+              {setupOpen && (
+                <section aria-label="Sidebar setup" className="panel-open relative ml-1.5 flex flex-col overflow-hidden rounded-xl bg-white shadow-[0_4px_24px_rgba(0,0,0,0.18)]" style={{ width: sideW, maxWidth: 'calc(100vw - 70px)' }}>
+                  <ResizeHandle side="right" onStart={(e) => startResize(e, sideW, setSideW, 1)} />
+                  <div className="grid h-[52px] shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-gray-100 px-3.5 text-[16px]">
+                    <button type="button" aria-label="Reset" onClick={() => { setAppOn(Object.fromEntries(APPS.map((a) => [a.id, a.on]))); setToolOn(Object.fromEntries(TOOLS.map((t) => [t.id, t.on]))); say('Sidebar reset') }} className="hdr-btn grid size-8 place-items-center justify-self-start rounded-lg"><RotateCw className="size-4" /></button>
+                    <span>Sidebar setup</span>
+                    <button type="button" aria-label="Pin sidebar" aria-pressed={!autoHide} onClick={() => setAutoHide((v) => !v)} className="hdr-btn grid size-8 place-items-center justify-self-end rounded-lg" style={!autoHide ? { background: T.accentSoft } : undefined}><Pin className="size-4" /></button>
+                  </div>
+                  <div className="flex-1 overflow-y-auto px-7 pb-6 text-[17px]">
+                    <div className="flex items-center justify-between pt-7">
+                      <h3 className="text-[22px] font-medium">Workspaces</h3>
+                      <SmallSwitch on={workspacesOn} onChange={setWorkspacesOn} accent={T.accent} label="Workspaces" />
+                    </div>
+                    <div className="mt-6 space-y-3.5">
+                      <button type="button" onClick={() => say('Add workspace')} className="flex items-center gap-3 text-gray-800"><SquarePlusIcon />Add more</button>
+                      {WORKSPACES.map((w) => (
+                        <div key={w.id} className="setup-row row-in flex items-center gap-3 py-1" style={{ animationDelay: `${120 + w.id * 40}ms` }}>
+                          <w.icon className="size-5 text-gray-700" strokeWidth={1.6} />
+                          <span className="flex-1">{w.label}</span>
+                          <Ellipsis className="size-5 text-gray-600" />
+                          <Radio on={workspace === w.id} onClick={() => setWorkspace(w.id)} accent={T.accent} label={w.label} dim={!workspacesOn} />
+                        </div>
+                      ))}
+                    </div>
+
+                    {APP_GROUPS.map((g) => {
+                      const list = APPS.filter((a) => a.group === g)
+                      const base = list.filter((a) => !a.more)
+                      const extra = list.filter((a) => a.more)
+                      const shown = moreOpen[g] ? list : base
+                      return (
+                        <div key={g}>
+                          <hr className="my-7 border-gray-200" />
+                          <h3 className="text-[22px] font-medium">{g}</h3>
+                          <div className="mt-5 space-y-3.5">
+                            {shown.map((a, ai) => (
+                              <div key={a.id} className="setup-row row-in flex items-center gap-3 py-1" style={{ animationDelay: `${200 + ai * 35}ms` }}>
+                                <AppLogo id={a.id} size={24} />
+                                <span className="flex-1">{a.label}</span>
+                                <Ellipsis className="size-5 text-gray-600" />
+                                <Radio on={!!appOn[a.id]} onClick={() => setAppOn((m) => ({ ...m, [a.id]: !m[a.id] }))} accent={T.accent} label={a.label} />
+                              </div>
+                            ))}
+                          </div>
+                          {extra.length > 0 && (
+                            <button type="button" onClick={() => setMoreOpen((m) => ({ ...m, [g]: !m[g] }))} className="mt-4 flex items-center gap-2 text-[17px]" style={{ color: T.accent }}>
+                              {moreOpen[g] ? 'Show less' : 'Show more'}
+                              <ChevronDown className={`size-4 ${moreOpen[g] ? 'rotate-180' : ''}`} />
+                            </button>
+                          )}
+                        </div>
+                      )
+                    })}
+
+                    <hr className="my-7 border-gray-200" />
+                    <h3 className="text-[22px] font-medium">Opera Tools</h3>
+                    <div className="mt-5 space-y-3.5">
+                      {TOOLS.map((t) => (
+                        <div key={t.id} className="setup-row flex items-center gap-3 py-1">
+                          <t.icon className="size-5 text-gray-700" strokeWidth={1.6} />
+                          <span className="flex-1">{t.label}</span>
+                          {t.dropdown && (
+                            <select value={toolMode[t.id]} onChange={(e) => setToolMode((m) => ({ ...m, [t.id]: e.target.value }))} aria-label={`${t.label} opens`} className="h-9 rounded-lg px-2.5 text-[15px] outline-none" style={{ background: T.accentSoft }}>
+                              <option>Open full page</option>
+                              <option>Open in panel</option>
+                            </select>
+                          )}
+                          <Radio on={!!toolOn[t.id]} onClick={() => setToolOn((m) => ({ ...m, [t.id]: !m[t.id] }))} accent={T.accent} label={t.label} />
+                        </div>
+                      ))}
+                    </div>
+
+                    <hr className="my-7 border-gray-200" />
+                    <h3 className="text-[22px] font-medium">Sidebar Extensions</h3>
+                    <button type="button" onClick={() => say('Opens the extensions store')} className="mt-5 flex items-center gap-3"><SquarePlusIcon />Add more</button>
+
+                    <hr className="my-7 border-gray-200" />
+                    <h3 className="text-[22px] font-medium">Settings</h3>
+                    <div className="mt-5 space-y-4">
+                      <div className="flex items-center justify-between">Show sidebar<SmallSwitch on={showSidebar} onChange={setShowSidebar} accent={T.accent} label="Show sidebar" /></div>
+                      <div className="flex items-center justify-between">Automatically hide sidebar<SmallSwitch on={autoHide} onChange={setAutoHide} accent={T.accent} label="Automatically hide sidebar" /></div>
+                      <div className="flex items-center justify-between">Enable notifications for messengers<SmallSwitch on={notify} onChange={setNotify} accent={T.accent} label="Enable notifications for messengers" /></div>
+                    </div>
+                  </div>
+                </section>
+              )}
+              {openApp && !setupOpen && (() => {
+        const app = APPS.find((a) => a.id === openApp)
+        const tool = TOOLS.find((t) => 'tool:' + t.id === openApp)
+        const title = app?.label ?? tool?.label ?? ''
+        return (
+          <section key={openApp} aria-label={title} className="panel-open relative ml-1.5 flex flex-col overflow-hidden rounded-xl bg-white shadow-[0_4px_24px_rgba(0,0,0,0.18)]" style={{ width: sideW, maxWidth: 'calc(100vw - 70px)' }}>
+            <ResizeHandle side="right" onStart={(e) => startResize(e, sideW, setSideW, 1)} />
+            <div className="grid h-[52px] shrink-0 grid-cols-[auto_auto_1fr_auto_auto] items-center gap-1 border-b border-gray-100 px-2.5">
+              <span aria-hidden className="grid size-7 cursor-grab place-items-center text-gray-400"><EllipsisVertical className="size-4" /></span>
+              <button type="button" aria-label="Reload" onClick={() => setPanelKey((k) => k + 1)} className="hdr-btn grid size-8 place-items-center rounded-lg text-gray-800"><RotateCw className="size-[18px]" /></button>
+              <div className="flex min-w-0 items-center justify-center gap-2 px-2 text-[16px] text-gray-900">
+                <Lock className="size-4 shrink-0" />
+                <span className="truncate">{title}</span>
+              </div>
+              {app ? (
+                <a href={app.url} target="_blank" rel="noopener noreferrer" aria-label="Open in a tab" title="Open in a tab" className="hdr-btn grid size-8 place-items-center rounded-lg text-gray-800"><Smile className="size-[18px]" /></a>
+              ) : <span />}
+              <button type="button" aria-label="Close panel" title="Close" onClick={() => setOpenApp(null)} className="hdr-btn grid size-8 place-items-center rounded-lg text-gray-800"><Pin className="size-[18px] rotate-45" /></button>
+            </div>
+            <div key={panelKey} className="row-in min-h-0 flex-1 overflow-y-auto p-4 text-[15px] text-gray-600 select-text">
+              {app && (
+                EMBED[app.id] ? (
+                  <div className="-m-4 flex h-[calc(100%+2rem)] flex-col">
+                    <iframe key={app.id} src={EMBED[app.id]} title={app.label} className="min-h-0 flex-1 border-0 bg-white" allow="clipboard-write; encrypted-media; fullscreen" />
+                    <p className="shrink-0 border-t border-gray-100 bg-gray-50 px-4 py-2.5 text-[13px] text-gray-500">Use <strong>Open tab</strong> for the full {app.label} site.</p>
+                  </div>
+                ) : (
+                  <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
+                    <AppLogo id={app.id} size={72} />
+                    <div className="text-xl font-semibold text-gray-900">{app.label}</div>
+                    <p className="max-w-[260px] text-sm text-gray-500">{app.label} does not allow itself to be shown inside another page, so it opens in its own tab.</p>
+                    <a href={app.url} target="_blank" rel="noopener noreferrer" className="rounded-xl px-5 py-2.5 font-medium text-white" style={{ background: T.accent }}>Open {app.label}</a>
+                  </div>
+                )
+              )}
+              {tool?.id === 'history' && (
+                <ul className="divide-y divide-gray-100">
+                  {tabs.map((t) => (<li key={t.id} className="py-3">{t.title}</li>))}
+                </ul>
+              )}
+              {tool?.id === 'bookmarks' && (
+                <ul className="divide-y divide-gray-100">
+                  {extra.length === 0 && <li className="py-3 text-gray-400">No bookmarks yet.</li>}
+                  {extra.map((d) => (<li key={d.url}><a href={d.url} target="_blank" rel="noopener noreferrer" className="block py-3 hover:underline">{d.name}</a></li>))}
+                </ul>
+              )}
+              {tool && tool.id !== 'history' && tool.id !== 'bookmarks' && (
+                <p className="rounded-xl bg-gray-50 p-4">{tool.label} is empty for now.</p>
+              )}
+            </div>
+          </section>
+        )
+              })()}
+            </>
+          )}
+        </div>
+      )}
+
+      <div ref={frameRef} className="@container relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-cover bg-center" style={{ backgroundImage: isDial ? (theme === 'classic' ? T.walls[wall] : `url(${T.walls[wall]})`) : undefined, backgroundColor: isDial ? undefined : forceDark ? '#15151a' : '#ffffff' }}>
+        {isDial ? (
+          <>
+            {/* weather */}
+            <div className="absolute top-3 left-3.5 text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.5)]">
+              <div className="text-[17px] font-semibold">Patna</div>
+              <div className="mt-1 flex items-center gap-2 text-[17px] font-semibold">
+                <Sun className="size-[18px]" />
+                {temp} °C
+              </div>
+            </div>
+
+            <div className="mx-auto flex w-full max-w-[1320px] flex-col items-center px-5 pt-16 pb-10 sm:pt-[170px]">
+              <div className="anim-pop flex w-full flex-col items-center">
+                <div role="tablist" aria-label="Search engine" className="relative mb-6 flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full border border-white/30 bg-black/25 p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.25)] backdrop-blur-xl">
+                  <span aria-hidden className="absolute top-1.5 bottom-1.5 rounded-full bg-white shadow-[0_2px_10px_rgba(0,0,0,0.25)] transition-[left,width] duration-[380ms] ease-[cubic-bezier(0.34,1.3,0.5,1)]" style={{ left: ind.left, width: ind.width }} />
+                  {(Object.keys(ENGINES) as (keyof typeof ENGINES)[]).map((k) => (
+                    <button key={k} ref={(el) => { engRefs.current[k] = el }} type="button" role="tab" aria-selected={engine === k} onClick={() => setEngine(k)} className={`relative z-10 inline-flex h-10 items-center gap-2 rounded-full px-4 text-[15px] font-semibold transition-colors duration-300 ${engine === k ? 'text-gray-900' : 'text-white/90 hover:text-white'}`}>
+                      <span className={`transition-transform duration-300 ${engine === k ? 'scale-110' : 'scale-100'}`}>
+                        {k === 'google' ? <GoogleG size={18} /> : k === 'bing' ? <BingLogo /> : <img src={CRAWL_LOGO} alt="" className="size-5 rounded-[5px]" />}
+                      </span>
+                      {ENGINES[k].label}
+                    </button>
+                  ))}
+                </div>
+                {engine === 'ai' && <AiBox accent={T.accent} say={say} onRun={(t) => window.open(`${ENGINES.ai.url}${encodeURIComponent(t)}`, '_blank', 'noopener')} />}
+                <form
+                  role="search"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    go(q)
+                  }}
+                  className={`group ${engine === 'ai' ? 'hidden' : 'flex'} h-[60px] w-full max-w-[640px] items-center gap-3.5 rounded-full border border-white/60 bg-white/95 pr-2 pl-5 shadow-[0_10px_40px_rgba(0,0,0,0.22)] backdrop-blur transition-all duration-300 focus-within:max-w-[680px] focus-within:shadow-[0_14px_50px_rgba(0,0,0,0.3)] focus-within:ring-4 sm:h-[68px]`}
+                  style={{ '--tw-ring-color': T.accent + '55' } as React.CSSProperties}
+                >
+                  <span key={engine} className="anim-pop grid shrink-0 place-items-center">
+                    {engine === 'google' ? <GoogleG /> : engine === 'bing' ? <BingLogo size={28} /> : <img src={CRAWL_LOGO} alt="" className="size-8 rounded-lg" />}
+                  </span>
+                  <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={ENGINES[engine].ph} aria-label={ENGINES[engine].label} className="min-w-0 flex-1 bg-transparent text-xl outline-none select-text placeholder:text-gray-500" />
+                  <button type="button" aria-label="Search by image" onClick={() => say('Search by image')} className="grid size-10 place-items-center rounded-full text-gray-600 transition hover:bg-gray-100 active:scale-90">
+                    <Camera className="size-5" />
+                  </button>
+                  <button type="submit" aria-label="Search" className="group/s grid size-11 place-items-center rounded-full text-white shadow-[0_6px_16px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.35)] ring-2 ring-white/70 transition-all duration-300 hover:scale-110 hover:rotate-[-8deg] active:scale-90 sm:size-12" style={{ background: `linear-gradient(135deg, ${T.accent}, ${T.accent}cc)` }}>
+                    <Search className="size-5" strokeWidth={2.4} />
+                  </button>
+                </form>
+              </div>
+
+              {extra.length > 0 || true ? (
+                <div className="mt-16 flex w-full max-w-[1170px] flex-wrap justify-center gap-x-5 gap-y-6">
+                  {extra.map((e) => (
+                    <a key={e.url} href={e.url} target="_blank" rel="noopener noreferrer" className="group block w-[150px] sm:w-[175px]">
+                      <div className="grid aspect-[1.64] w-full place-items-center rounded-2xl bg-white/90 text-3xl font-bold shadow-[0_2px_10px_rgba(0,0,0,0.15)] transition group-hover:-translate-y-0.5">{e.name.charAt(0).toUpperCase()}</div>
+                      <div className="mt-2.5 truncate text-center text-base text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.55)]">{e.name}</div>
+                    </a>
+                  ))}
+                  <button type="button" onClick={addSite} className="group block w-[104px] text-left sm:w-[120px]">
+                    <div className="grid aspect-[1.64] w-full place-items-center rounded-[22px] border border-white/40 bg-white/20 shadow-[0_6px_20px_rgba(0,0,0,0.15)] backdrop-blur-md transition-all duration-300 group-hover:-translate-y-1 group-hover:bg-white/30 group-hover:shadow-[0_12px_28px_rgba(0,0,0,0.25)] group-active:scale-95">
+                      <span className="grid size-10 place-items-center rounded-full bg-white text-gray-900 shadow-[0_4px_12px_rgba(0,0,0,0.2)] transition-transform duration-300 group-hover:rotate-90 group-hover:scale-110" style={{ color: T.accent }}>
+                        <Plus className="size-5" strokeWidth={2.6} />
+                      </span>
+                    </div>
+                    <div className="mt-2.5 truncate text-center text-base font-medium text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.55)]">Add a site</div>
+                  </button>
+                </div>
+              ) : null}
+            </div>
+
+            <button type="button" aria-label="Customize" onClick={() => say('Easy setup')} className="absolute top-[268px] right-5 hidden text-white/80 lg:block">
+              <Smile className="size-5" />
+            </button>
+          </>
+        ) : res && current?.kind === 'page' ? (
+          <div className="mx-auto max-w-3xl px-5 py-8 select-text">
+            <form onSubmit={(e) => { e.preventDefault(); go(q || res.q) }} className="mb-6 flex h-12 items-center gap-3 rounded-full border border-gray-300 bg-white px-4">
+              <Search className="size-5 text-gray-500" />
+              <input defaultValue={res.q} onChange={(e) => setQ(e.target.value)} aria-label="Search" className="min-w-0 flex-1 bg-transparent outline-none" />
+            </form>
+            {RESERVE_FRAME ? <EngineFrame query={res.q} /> : <>
+            {CSE_ID && engine === 'google' ? <GoogleResults query={res.q} /> : null}
+            {CSE_ID && engine === 'google' ? null : <>
+            {res.loading && <div className="flex items-center gap-3 py-10 text-gray-500"><span className="size-5 animate-spin rounded-full border-2 border-gray-300 border-t-gray-700" />Searching for “{res.q}”…</div>}
+            {res.error && !res.loading && <p className="py-10 text-gray-500">{res.error}</p>}
+            <ul className="space-y-6">
+              {res.items.map((r, i) => (
+                <li key={r.url + i} className="row-in" style={{ animationDelay: `${i * 40}ms` }}>
+                  <div className="truncate text-sm text-gray-500">{r.url}</div>
+                  <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-xl text-blue-700 hover:underline">{r.title}</a>
+                  <p className="mt-1 text-[15px] text-gray-700">{r.snippet}</p>
+                </li>
+              ))}
+            </ul>
+            </>}
+            </>}
+          </div>
+        ) : (
+          <div className={`grid h-full place-items-center px-6 text-center ${forceDark ? "text-gray-400" : "text-gray-500"}`}>
+            <div>
+              <LayoutGrid className="mx-auto mb-3 size-8" />
+              <p className={`text-lg font-medium ${forceDark ? "text-gray-200" : "text-gray-700"}`}>{current?.title}</p>
+              <p className="mt-1 text-sm">This tab is a placeholder. Open a Speed Dial tab to see the start page.</p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <AiPanel open={panel === 'ai'} onClose={() => setPanel('none')} accent={T.accent} soft={T.accentSoft} say={say} />
+
+      {panel === 'setup' && (
+        <aside ref={easyRef} aria-label="Easy setup" className="anim-right absolute top-0 right-0 bottom-0 z-20 overflow-y-auto rounded-l-2xl bg-white px-[35px] pt-[38px] pb-6 shadow-[-4px_0_24px_rgba(0,0,0,0.12)]" style={{ width: easyW, maxWidth: '100%' }}>
+          <ResizeHandle side="left" onStart={(e) => startResize(e, easyW, setEasyW, -1)} />
+          <div className="flex items-center justify-between border-b border-gray-200 pb-5">
+            <h2 className="text-[28px] font-semibold">Easy setup</h2>
+            <button type="button" aria-label="Close" onClick={() => setPanel('none')} className="grid size-9 place-items-center rounded-lg hover:bg-black/5"><X className="size-6" /></button>
+          </div>
+
+          <h3 className="mt-7 text-[22px] font-semibold">Themes</h3>
+          <div className="mt-5 grid grid-cols-3 gap-3.5">
+            {(Object.keys(THEMES) as ThemeId[]).map((id) => {
+              const t = THEMES[id]
+              const on = theme === id
+              return (
+                <button key={id} type="button" aria-pressed={on} onClick={() => applyTheme(id)} className="relative flex h-[150px] flex-col justify-between rounded-xl bg-cover bg-center p-2.5 text-left" style={{ backgroundImage: id === 'classic' ? t.thumb : `url(${t.thumb})`, boxShadow: on ? `0 0 0 3px ${T.accent}` : undefined }}>
+                  <span className="flex items-center gap-3 text-white">
+                    <Moon className="size-5" />
+                    {id === 'christmas' && <VolumeX className="size-5" />}
+                    <Pencil className="size-5" />
+                  </span>
+                  <span className="rounded-lg bg-white px-2.5 py-2.5 text-[17px] text-gray-900">{t.label}</span>
+                </button>
+              )
+            })}
+          </div>
+          <div className="mt-5 text-center">
+            <button type="button" onClick={() => say('Themes gallery')} className="h-12 rounded-xl px-6 text-lg font-medium text-white" style={{ background: T.accent }}>Open Gallery</button>
+          </div>
+          <div className="mt-7 space-y-5 text-[19px]">
+            <div className="flex items-center justify-between">Enable Theme sounds<Switch on={themeSounds} onChange={setThemeSounds} accent={T.accent} label="Enable Theme sounds" /></div>
+            <div className="flex items-center justify-between">Force dark mode on pages<Switch on={forceDark} onChange={setForceDark} accent={T.accent} label="Force dark mode on pages" /></div>
+          </div>
+
+          <h3 className="mt-12 text-[22px] font-semibold">Wallpapers</h3>
+          <p className="mt-3 text-[18px] leading-relaxed text-gray-500">
+            {theme === 'classic' ? 'Pick a background for your Classic theme.' : 'Opera Themes have dedicated wallpapers. To add your own wallpaper, use Classic Theme.'}
+          </p>
+          <div className="mt-4 grid grid-cols-3 gap-2.5">
+            {T.walls.map((w, i) => (
+              <button key={w} type="button" aria-label={`Wallpaper ${i + 1}`} aria-pressed={wall === i} onClick={() => applyTheme(theme, i)} className="h-[108px] rounded-lg bg-cover bg-center" style={{ backgroundImage: theme === 'classic' ? w : `url(${w})`, boxShadow: wall === i ? `0 0 0 3px ${T.accent}` : undefined }} />
+            ))}
+          </div>
+          {theme !== 'classic' && (
+            <div className="mt-5 text-center">
+              <button type="button" onClick={() => applyTheme('classic')} className="h-11 rounded-xl px-5 text-[17px] font-medium" style={{ background: T.accentSoft }}>Switch to Classic Theme</button>
+            </div>
+          )}
+
+          <hr className="my-8 border-gray-200" />
+          <h3 className="text-[22px] font-semibold">Lucid mode</h3>
+          <div className="mt-5 flex items-center justify-between text-[19px]">Sharpen videos on all sites<Switch on={lucid} onChange={setLucid} accent={T.accent} label="Sharpen videos" /></div>
+          <input type="range" min={1} max={5} step={1} value={lucidLevel} disabled={!lucid} onChange={(e) => setLucidLevel(+e.target.value)} aria-label="Lucid mode intensity" className="mt-5 w-full disabled:opacity-40" style={{ accentColor: T.accent }} />
+
+          <hr className="my-8 border-gray-200" />
+          <h3 className="text-[22px] font-semibold">Early Bird</h3>
+          <p className="mt-4 text-[18px] leading-relaxed text-gray-500">Get new builds earlier and test features still in development.</p>
+          <button type="button" onClick={() => say('Opens browser settings')} className="mt-4 h-10 rounded-lg px-4 text-[16px] font-medium" style={{ background: T.accentSoft }}>Enable in Settings</button>
+
+          <hr className="my-8 border-gray-200" />
+          <h3 className="text-[22px] font-semibold">Privacy &amp; Security</h3>
+          <div className="mt-5 space-y-5 text-[19px]">
+            <div className="flex items-center justify-between">Block ads<Switch on={blockAds} onChange={setBlockAds} accent={T.accent} label="Block ads" /></div>
+            <div className="flex items-center justify-between">Block trackers<Switch on={blockTrackers} onChange={setBlockTrackers} accent={T.accent} label="Block trackers" /></div>
+            <div className="flex items-center justify-between">VPN<button type="button" onClick={() => say('Opens browser settings')} className="h-10 rounded-lg px-4 text-[16px] font-medium" style={{ background: T.accentSoft }}>Enable in Settings</button></div>
+            <div className="flex items-center justify-between">Browsing data<button type="button" onClick={() => { setExtra([]); try { localStorage.removeItem('dial-extra') } catch {} ; say('Browsing data cleared') }} className="h-10 rounded-lg px-4 text-[16px] font-medium" style={{ background: T.accentSoft }}>Clear</button></div>
+          </div>
+
+          <hr className="my-8 border-gray-200" />
+          <h3 className="text-[22px] font-semibold">Default browser</h3>
+          <p className="mt-2 text-[18px] text-gray-500">Opera is not currently your default browser.</p>
+          <button type="button" onClick={() => say('Default browser')} className="mt-4 h-10 rounded-lg px-4 text-[16px] font-medium" style={{ background: T.accentSoft }}>Make Opera default browser</button>
+
+          <hr className="my-8 border-gray-200" />
+          <button type="button" onClick={() => say('Full browser settings')} className="flex items-center gap-3 text-[19px]"><Settings className="size-6" />Go to full browser settings</button>
+        </aside>
+      )}
+      </div>
+
+      {snapOpen && <SnapshotTool onClose={() => setSnapOpen(false)} accent={T.accent} say={say} />}
+      <MediaDownloader open={mediaOpen} onClose={() => setMediaOpen(false)} anchor={mediaBtn} accent={T.accent} onSaved={(n) => say(`Saved ${n}`)} />
+      <ExtensionsMenu open={extOpen} onClose={() => setExtOpen(false)} anchor={extBtn} exts={exts} setExts={setExts} accent={T.accent} say={say} />
+      <SiteMenu open={menuOpen} onClose={() => setMenuOpen(false)} anchor={menuBtn} accent={T.accent} onSettings={() => setPanel('setup')} say={say} />
+
+      {dlOpen && (
+        <div ref={dlRef} role="dialog" aria-label="Downloads" className="anim-pop fixed z-50 rounded-3xl border border-black/5 bg-white/95 p-6 shadow-[0_20px_60px_rgba(0,0,0,0.3)] backdrop-blur-xl" style={{ left: dlPos.left, top: dlPos.top, width: dlPos.width }}>
+          <span className="absolute -top-[9px] size-[18px] rotate-45 rounded-sm bg-white" style={{ left: dlPos.arrow }} />
+          <h2 className="text-[22px] font-semibold">Downloads</h2>
+          <div className="mt-5 divide-y divide-gray-200 border-t border-gray-200">
+            {downloads.length === 0 && <p className="py-8 text-center text-gray-500">No recent downloads</p>}
+            {downloads.map((d) => (
+              <div key={d.id} className="row-in -mx-2 flex items-center gap-4 rounded-xl px-2 py-4 transition-colors hover:bg-gray-50">
+                <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-gray-100">
+                  <FileVideo className={`size-6 ${d.ok ? 'text-gray-800' : 'text-sky-600'}`} strokeWidth={1.6} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[17px]">{d.name}</div>
+                  <div className="text-[15px] text-gray-500">{d.status}</div>
+                </div>
+                {d.ok ? (
+                  <button type="button" aria-label="Show in folder" onClick={() => say('Show in folder')} className="grid size-9 place-items-center rounded-lg text-gray-500 hover:bg-gray-100"><Folder className="size-5" /></button>
+                ) : (
+                  <button type="button" aria-label="Retry download" onClick={() => say('Retry download')} className="grid size-9 place-items-center rounded-full text-gray-500 hover:bg-gray-100"><RotateCw className="size-5" /></button>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="mt-2 flex items-center justify-between">
+            <button type="button" onClick={() => setDownloads([])} className="h-11 rounded-lg bg-gray-200 px-5 text-[16px] transition hover:bg-gray-300 active:scale-95">Clear</button>
+            <button type="button" onClick={() => say('Downloads page')} className="h-11 rounded-lg bg-gray-200 px-5 text-[16px] transition hover:bg-gray-300 active:scale-95">Show more</button>
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div role="status" className="fixed bottom-6 left-1/2 z-[90] -translate-x-1/2 rounded-full bg-gray-900 px-4 py-2 text-sm text-white shadow-lg">
+          {toast}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ToolBtn({ label, children, onClick, dim, small, className = '' }: { label: string; children: React.ReactNode; onClick?: () => void; dim?: boolean; small?: boolean; className?: string }) {
+  return (
+    <button type="button" aria-label={label} title={label} onClick={onClick} disabled={dim} className={`grid ${small ? 'size-7 rounded-lg' : 'size-10 rounded-xl'} shrink-0 place-items-center bg-gray-900/[0.08] text-gray-900 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.05)] transition-all duration-200 enabled:hover:-translate-y-px enabled:hover:bg-gray-900 enabled:hover:text-white enabled:hover:shadow-[0_4px_10px_rgba(0,0,0,0.25)] enabled:active:translate-y-0 enabled:active:scale-90 disabled:bg-gray-900/[0.04] disabled:text-gray-400 ${className}`}>
+      {children}
+    </button>
+  )
+}
+
+function TabIcon({ kind }: { kind: Tab['kind'] }) {
+  if (kind === 'google') return <GoogleG size={18} />
+  if (kind === 'settings') return <SlidersHorizontal className="size-[18px] shrink-0 text-gray-600" />
+  if (kind === 'page') return <span className="grid size-[18px] shrink-0 place-items-center rounded-full bg-[#c4161c] text-[10px] text-white">●</span>
+  return <LayoutGrid className="size-[18px] shrink-0 text-gray-700" />
+}
+
+function GoogleG({ size = 30 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className="shrink-0">
+      <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z" />
+      <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.2 0-5.9-2.1-6.8-5H1.2v3.1C3.2 21.3 7.3 24 12 24z" />
+      <path fill="#FBBC05" d="M5.2 14.2c-.2-.7-.4-1.4-.4-2.2s.1-1.5.4-2.2V6.7H1.2C.4 8.3 0 10.1 0 12s.4 3.7 1.2 5.3l4-3.1z" />
+      <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C18 1.2 15.2 0 12 0 7.3 0 3.2 2.7 1.2 6.7l4 3.1c.9-2.9 3.6-5 6.8-5z" />
+    </svg>
+  )
+}
+
+function Switch({ on, onChange, accent, label }: { on: boolean; onChange: (v: boolean) => void; accent: string; label: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className="relative h-8 w-14 shrink-0 rounded-full transition" style={{ background: on ? accent : '#f0cfdd' }}>
+      <span className="absolute top-1 left-1 size-6 rounded-full bg-white shadow transition-transform" style={{ transform: on ? 'translateX(24px)' : undefined }} />
+    </button>
+  )
+}
+
+function Radio({ on, onClick, accent, label, dim }: { on: boolean; onClick: () => void; accent: string; label: string; dim?: boolean }) {
+  return (
+    <button type="button" role="checkbox" aria-checked={on} aria-label={label} onClick={onClick} className="grid size-[22px] shrink-0 place-items-center rounded-full border-[1.5px] transition-all duration-200 hover:scale-110 active:scale-90" style={{ borderColor: accent, background: on ? accent : 'transparent', opacity: dim ? 0.4 : 1 }}>
+      {on && <Check className="check-pop size-3.5 text-white" strokeWidth={3} />}
+    </button>
+  )
+}
+
+function SmallSwitch({ on, onChange, accent, label }: { on: boolean; onChange: (v: boolean) => void; accent: string; label: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className="relative h-[30px] w-[58px] shrink-0 rounded-full transition-colors duration-300 active:scale-95" style={{ background: on ? accent : '#d9d9de' }}>
+      <span className="absolute top-[3px] left-[3px] size-6 rounded-full bg-white shadow transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]" style={{ transform: on ? 'translateX(28px)' : undefined }} />
+    </button>
+  )
+}
+
+function SquarePlusIcon() {
+  return <span className="grid size-5 place-items-center rounded-md border border-gray-500 text-gray-700"><Plus className="size-3.5" /></span>
+}
+
+type Logo = { path?: string; bg: string; fg?: string; custom?: 'slack' | 'chatgpt' | 'instagram' }
+const LOGOS: Record<string, Logo> = {
+  whatsapp: { path: siWhatsapp.path, bg: '#25D366', fg: '#fff' },
+  telegram: { path: siTelegram.path, bg: '#26A5E4', fg: '#fff' },
+  messenger: { path: siMessenger.path, bg: '#0866FF', fg: '#fff' },
+  discord: { path: siDiscord.path, bg: '#5865F2', fg: '#fff' },
+  instagram: { path: siInstagram.path, bg: 'linear-gradient(45deg,#feda75,#fa7e1e 25%,#d62976 50%,#962fbf 75%,#4f5bd5)', fg: '#fff' },
+  youtube: { path: siYoutube.path, bg: '#FF0000', fg: '#fff' },
+  x: { path: siX.path, bg: '#000', fg: '#fff' },
+  facebook: { path: siFacebook.path, bg: '#0866FF', fg: '#fff' },
+  reddit: { path: siReddit.path, bg: '#FF4500', fg: '#fff' },
+  gemini: { path: siGooglegemini.path, bg: '#fff', fg: '#8E75B2' },
+  calendar: { path: siGooglecalendar.path, bg: '#fff', fg: '#4285F4' },
+  gmail: { path: siGmail.path, bg: '#fff', fg: '#EA4335' },
+  translate: { path: siGoogletranslate.path, bg: '#fff', fg: '#4285F4' },
+  player: { path: siYoutubemusic.path, bg: '#FF0000', fg: '#fff' },
+  slack: { bg: '#fff', custom: 'slack' },
+  chatgpt: { bg: '#10a37f', custom: 'chatgpt' },
+}
+
+function AppLogo({ id, size }: { id: string; size: number }) {
+  const l = LOGOS[id]
+  if (!l) return null
+  const inner = Math.round(size * 0.62)
+  return (
+    <span className="grid shrink-0 place-items-center overflow-hidden" style={{ width: size, height: size, borderRadius: Math.round(size * 0.28), background: l.bg, boxShadow: l.bg === '#fff' ? 'inset 0 0 0 1px rgba(0,0,0,0.12)' : undefined }} aria-hidden>
+      {l.path && (
+        <svg width={inner} height={inner} viewBox="0 0 24 24" fill={l.fg}>
+          <path d={l.path} />
+        </svg>
+      )}
+      {l.custom === 'slack' && (
+        <svg width={inner} height={inner} viewBox="0 0 24 24">
+          <path fill="#36C5F0" d="M5.04 15.16a2.53 2.53 0 1 1-2.52-2.52h2.52zM6.31 15.16a2.53 2.53 0 0 1 5.06 0v6.32a2.53 2.53 0 1 1-5.06 0z" />
+          <path fill="#2EB67D" d="M8.84 5.04a2.53 2.53 0 1 1 2.53-2.52v2.52zM8.84 6.31a2.53 2.53 0 0 1 0 5.06H2.52a2.53 2.53 0 1 1 0-5.06z" />
+          <path fill="#ECB22E" d="M18.96 8.84a2.53 2.53 0 1 1 2.52 2.53h-2.52zM17.69 8.84a2.53 2.53 0 0 1-5.06 0V2.52a2.53 2.53 0 1 1 5.06 0z" />
+          <path fill="#E01E5A" d="M15.16 18.96a2.53 2.53 0 1 1-2.53 2.52v-2.52zM15.16 17.69a2.53 2.53 0 0 1 0-5.06h6.32a2.53 2.53 0 1 1 0 5.06z" />
+        </svg>
+      )}
+      {l.custom === 'chatgpt' && (
+        <svg width={inner} height={inner} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinejoin="round">
+          {[0, 60, 120].map((r) => (
+            <path key={r} transform={`rotate(${r} 12 12)`} d="M12 3.2c2 0 3.2 1.4 3.2 3.2v3.6L12 12 8.8 10V6.4C8.8 4.6 10 3.2 12 3.2z" opacity="0" />
+          ))}
+          {[0, 60, 120, 180, 240, 300].map((r) => (
+            <path key={r} transform={`rotate(${r} 12 12)`} d="M12 12V5.6a3.2 3.2 0 0 1 5.6-2" opacity="0.95" />
+          ))}
+        </svg>
+      )}
+    </span>
+  )
+}
+
+function BingLogo({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="#00809D" aria-hidden className="shrink-0">
+      <path d="M5 3v16.5l4.6 2.5 8.9-5.1v-4.2l-6.1-2.2 1.8 4.4-4.2 2.4V5.2L5 3z" />
+    </svg>
+  )
+}
+
+function ResizeHandle({ side, onStart }: { side: 'left' | 'right'; onStart: (e: React.PointerEvent) => void }) {
+  return (
+    <div role="separator" aria-orientation="vertical" aria-label="Resize panel" onPointerDown={onStart} className={`group/h absolute inset-y-0 z-20 w-3 cursor-col-resize touch-none ${side === 'right' ? 'right-0' : 'left-0'}`}>
+      <span className={`absolute inset-y-0 w-[3px] rounded-full bg-transparent transition-colors group-hover/h:bg-gray-400/60 group-active/h:bg-gray-500 ${side === 'right' ? 'right-0.5' : 'left-0.5'}`} />
+    </div>
+  )
+}
+
+function EngineFrame({ query }: { query: string }) {
+  return (
+    <div role="status" aria-busy="true" aria-label={`Results for ${query} will appear here`} className="anim-pop">
+      <div className="relative h-[calc(100vh-260px)] min-h-[420px] overflow-hidden rounded-2xl border border-dashed border-gray-300 bg-gray-50">
+        <div className="flex items-center gap-2 border-b border-gray-200 bg-white px-4 py-3">
+          <span className="size-3 rounded-full bg-gray-200" /><span className="size-3 rounded-full bg-gray-200" /><span className="size-3 rounded-full bg-gray-200" />
+          <span className="skeleton ml-3 h-6 flex-1 rounded-full" />
+        </div>
+        <div className="space-y-7 p-6">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="space-y-2.5">
+              <span className="skeleton block h-3 w-1/4 rounded" />
+              <span className="skeleton block h-5 w-3/5 rounded" />
+              <span className="skeleton block h-3 w-full rounded" />
+              <span className="skeleton block h-3 w-4/5 rounded" />
+            </div>
+          ))}
+        </div>
+        <div className="pointer-events-none absolute inset-x-0 bottom-4 text-center text-sm text-gray-400">Browser engine area reserved for “{query}”</div>
+      </div>
+    </div>
+  )
+}

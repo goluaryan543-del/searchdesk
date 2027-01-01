@@ -13,7 +13,7 @@ namespace Nova
     internal static class Program
     {
         public const string Version = "1.0.0";
-        public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/new/";
+        public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
         private static void Main()
@@ -137,8 +137,13 @@ namespace Nova
                             if (url.Length > 0) ShowPage(url);
                             break;
                         case "show":
-                            string url2 = root.TryGetProperty("url", out var u2) ? (u2.GetString() ?? "") : "";
+                            string url2 = root.TryGetProperty("url", out var u2) && u2.ValueKind == JsonValueKind.String ? (u2.GetString() ?? "") : "";
                             if (url2.Length > 0) ShowPage(url2);
+                            else
+                            {
+                                _content.Visible = true;
+                                _content.BringToFront();
+                            }
                             break;
                         case "hide":
                             _content.Visible = false;
