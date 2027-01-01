@@ -812,7 +812,7 @@ function Home() {
             <div>
               <LayoutGrid className="mx-auto mb-3 size-8" />
               <p className={`text-lg font-medium ${forceDark ? "text-gray-200" : "text-gray-700"}`}>{current?.title}</p>
-              <p className="mt-1 text-sm">This tab is a placeholder. Open a Speed Dial tab to see the start page.</p>
+              <p className="mt-1 text-sm">This tab is empty. Open a Speed Dial tab to see the start page.</p>
             </div>
           </div>
         )}
@@ -963,8 +963,7 @@ function Home() {
             ))}
           </div>
           <div className="mt-2 flex items-center justify-between">
-            <button type="button" onClick={() => setDownloads([])} className="h-11 rounded-lg bg-gray-200 px-5 text-[16px] transition hover:bg-gray-300 active:scale-95">Clear</button>
-            <button type="button" onClick={() => say('Downloads page')} className="h-11 rounded-lg bg-gray-200 px-5 text-[16px] transition hover:bg-gray-300 active:scale-95">Show more</button>
+            <button type="button" onClick={() => { hostPost({ type: 'clearDownloads' }); setDownloads([]) }} className="h-11 rounded-lg bg-gray-200 px-5 text-[16px] transition hover:bg-gray-300 active:scale-95">Clear</button>
           </div>
         </div>
       )}
