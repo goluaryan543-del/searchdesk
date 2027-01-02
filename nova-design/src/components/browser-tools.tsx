@@ -115,7 +115,7 @@ export const INITIAL_EXTS: Ext[] = [
   { id: 'tabs', name: 'Tab Saver', desc: 'Save and restore tab groups', color: '#16a34a', letter: 'T', pinned: false },
   { id: 'grammar', name: 'Write Right', desc: 'Spelling and grammar checks', color: '#e11d48', letter: 'W', pinned: false },
 ]
-export function ExtensionsMenu({ open, onClose, anchor, exts, setExts, accent, say, onInstall, busy, storeId }: { open: boolean; onClose: () => void; anchor: React.RefObject<HTMLElement | null>; exts: Ext[]; setExts: (f: (e: Ext[]) => Ext[]) => void; accent: string; say: (m: string) => void; onInstall: (link: string) => void; busy?: boolean; storeId?: string }) {
+export function ExtensionsMenu({ open, onClose, anchor, exts, setExts, accent, say, onInstall, busy, pct, msg, storeId }: { open: boolean; onClose: () => void; anchor: React.RefObject<HTMLElement | null>; exts: Ext[]; setExts: (f: (e: Ext[]) => Ext[]) => void; accent: string; say: (m: string) => void; onInstall: (link: string) => void; busy?: boolean; pct?: number; msg?: { ok: boolean; text: string } | null; storeId?: string }) {
   const [link, setLink] = useState('')
   return (
     <Popover open={open} onClose={onClose} anchor={anchor} width={380} label="Extensions">
@@ -148,10 +148,20 @@ export function ExtensionsMenu({ open, onClose, anchor, exts, setExts, accent, s
         </button>
       ) : null}
       {busy && (
-        <div className="mb-3 flex items-center gap-2 rounded-xl bg-gray-100 px-3.5 py-3 text-[15px] text-gray-700">
-          <span className="size-4 animate-spin rounded-full border-2 border-gray-300 border-t-gray-800" />
-          Downloading the extension to Downloads…
+        <div className="mb-3 rounded-xl bg-gray-100 px-3.5 py-3 text-[15px] text-gray-700">
+          <div className="flex items-center gap-2">
+            <span className="size-4 animate-spin rounded-full border-2 border-gray-300 border-t-gray-800" />
+            Downloading the extension to Downloads…{(pct || 0) > 0 ? ` ${pct}%` : ''}
+          </div>
+          {(pct || 0) > 0 && (
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-gray-200">
+              <div className="h-full rounded-full transition-[width]" style={{ width: `${Math.min(100, pct || 0)}%`, background: accent }} />
+            </div>
+          )}
         </div>
+      )}
+      {msg && (
+        <div className={`mb-3 rounded-xl px-3.5 py-3 text-[14px] ${msg.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>{msg.text}</div>
       )}
       {exts.length === 0 && (
         <div className="py-10 text-center">

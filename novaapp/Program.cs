@@ -16,7 +16,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.2.3";
+        public const string Version = "1.2.4";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -488,11 +488,13 @@ namespace Nova
                 string dir = DownloadsDir();
                 using (var http = new HttpClient())
                 {
-                    http.Timeout = TimeSpan.FromSeconds(90);
+                    // Extensions can be big (AdBlock is ~85 MB): no short timeout, stream to disk.
+                    http.Timeout = TimeSpan.FromMinutes(10);
                     http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent",
                         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
                     http.DefaultRequestHeaders.TryAddWithoutValidation("Accept-Language", "en-US,en;q=0.9");
                     string fileUrl = "";
+                    string noupdate = "";
                     // 1) update service XML: response=update_2 answers with the real codebase URL
                     if (id.Length > 0)
                     {
@@ -502,6 +504,7 @@ namespace Nova
                             string xml = await http.GetStringAsync(xmlUrl);
                             var m = Regex.Match(xml ?? "", "codebase=\"([^\"]+)\"");
                             if (m.Success) fileUrl = m.Groups[1].Value.Replace("&amp;", "&");
+                            else if ((xml ?? "").IndexOf("noupdate", StringComparison.OrdinalIgnoreCase) >= 0) noupdate = "noupdate";
                         }
                         catch { }
                     }
@@ -520,20 +523,62 @@ namespace Nova
                     if (fileUrl.Length == 0 && url.Length > 0) fileUrl = url;
                     if (fileUrl.Length > 0)
                     {
-                        byte[] bytes = await http.GetByteArrayAsync(fileUrl);
-                        if (bytes != null && bytes.Length > 1000)
+                        using (var res = await http.GetAsync(fileUrl, HttpCompletionOption.ResponseHeadersRead))
                         {
-                            string nm = CrxName(bytes);
-                            string safe = string.Concat(nm.Split(Path.GetInvalidFileNameChars()));
-                            if (string.IsNullOrWhiteSpace(safe)) safe = "extension-" + (id.Length > 0 ? id : "nova");
-                            path = Path.Combine(dir, safe + ".crx");
-                            File.WriteAllBytes(path, bytes);
-                            crxName = nm.Length > 0 ? nm : safe;
-                            ok = true;
+                            if (!res.IsSuccessStatusCode)
+                            {
+                                err = "Store " + (int)res.StatusCode;
+                            }
+                            else
+                            {
+                                long total = res.Content.Headers.ContentLength ?? -1;
+                                string tmp = Path.Combine(dir, "extension-" + (id.Length > 0 ? id : "nova") + ".crx.part");
+                                long got = 0;
+                                var lastTick = DateTime.UtcNow;
+                                using (var fs = File.Create(tmp))
+                                using (var stream = await res.Content.ReadAsStreamAsync())
+                                {
+                                    byte[] buf = new byte[65536];
+                                    int n;
+                                    while ((n = await stream.ReadAsync(buf, 0, buf.Length)) > 0)
+                                    {
+                                        fs.Write(buf, 0, n);
+                                        got += n;
+                                        if ((DateTime.UtcNow - lastTick).TotalMilliseconds > 400)
+                                        {
+                                            lastTick = DateTime.UtcNow;
+                                            int pct = total > 0 ? (int)(got * 100 / total) : 0;
+                                            try
+                                            {
+                                                if (_chrome.CoreWebView2 != null)
+                                                    _chrome.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "crxProgress", id, pct, got, total }));
+                                            }
+                                            catch { }
+                                        }
+                                    }
+                                }
+                                if (got > 1000)
+                                {
+                                    string nm = got <= 40L * 1024 * 1024 ? CrxName(File.ReadAllBytes(tmp)) : "";
+                                    string safe = string.Concat(nm.Split(Path.GetInvalidFileNameChars()));
+                                    if (string.IsNullOrWhiteSpace(safe)) safe = "extension-" + (id.Length > 0 ? id : "nova");
+                                    path = Path.Combine(dir, safe + ".crx");
+                                    if (File.Exists(path)) File.Delete(path);
+                                    File.Move(tmp, path);
+                                    crxName = nm.Length > 0 ? nm : safe;
+                                    ok = true;
+                                }
+                                else
+                                {
+                                    try { File.Delete(tmp); } catch { }
+                                    err = "The store returned an empty file";
+                                }
+                            }
                         }
-                        else err = "The store returned an empty file";
                     }
-                    else err = "This extension is not available from the store";
+                    else err = noupdate == "noupdate"
+                        ? "Ye extension store se seedha download nahi hota (sirf Chrome me install hota hai)"
+                        : "This extension is not available from the store";
                 }
             }
             catch (Exception ex) { err = ex.Message; }

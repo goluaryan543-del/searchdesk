@@ -196,6 +196,8 @@ function Home() {
   const overRef = useRef<number | null>(null)
   const activeRef = useRef(1)
   const [crxBusy, setCrxBusy] = useState(false)
+  const [crxPct, setCrxPct] = useState(0)
+  const [crxMsg, setCrxMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [canBack, setCanBack] = useState(false)
   const [canFwd, setCanFwd] = useState(false)
   const hasHost = typeof window !== 'undefined' && !!(window as unknown as { chrome?: { webview?: unknown } }).chrome?.webview
@@ -335,6 +337,8 @@ function Home() {
     if (!m) { say('Paste a Chrome Web Store link or the 32-letter extension ID'); return }
     const id = m[1]
     setCrxBusy(true)
+    setCrxPct(0)
+    setCrxMsg(null)
     hostPost({ type: 'downloadCrx', id, url: `https://clients2.google.com/service/update2/crx?response=redirect&prodversion=131.0&acceptformat=crx2,crx3&x=id%3D${id}%26uc` })
     say('Downloading extension...')
   }
@@ -559,17 +563,27 @@ function Home() {
         setTabs((list) => list.map((x) => (x.id === activeRef.current ? { ...x, url: u, kind: 'page' } : x)))
         return
       }
-      if (m.type === 'crxStart') { setCrxBusy(true); return }
+      if (m.type === 'crxStart') { setCrxBusy(true); setCrxPct(0); setCrxMsg(null); return }
+      if (m.type === 'crxProgress') {
+        const p = (m as unknown as { pct?: number }).pct || 0
+        setCrxPct(p)
+        return
+      }
       if (m.type === 'crxResult') {
         setCrxBusy(false)
+        setCrxPct(0)
         const nm = (m.name && m.name.trim()) || (m.id ? 'Extension ' + m.id.slice(0, 4) : 'Extension')
         if (m.ok && m.id) {
           const id = m.id
           setExts((l) => (l.some((x) => x.id === id) ? l : [...l, { id, name: nm, desc: 'Chrome extension saved in Downloads', color: '#4f46e5', letter: (nm[0] || 'E').toUpperCase(), pinned: true }]))
           setDownloads((d) => [{ id: Date.now(), name: nm + '.crx', status: 'Completed', ok: true }, ...d])
+          setCrxMsg({ ok: true, text: 'Saved: ' + nm + '.crx (Downloads)' })
           say('Extension saved: ' + nm + '.crx')
         } else {
-          say(m.err ? `Download failed: ${m.err}` : 'Could not download that extension')
+          const msg = m.err ? `Download failed: ${m.err}` : 'Could not download that extension'
+          setDownloads((d) => [{ id: Date.now(), name: nm + '.crx', status: m.err || 'Failed', ok: false }, ...d])
+          setCrxMsg({ ok: false, text: msg })
+          say(msg)
         }
       }
     }
@@ -1193,7 +1207,7 @@ function Home() {
 
       {snapOpen && <SnapshotTool onClose={() => setSnapOpen(false)} accent={T.accent} say={say} />}
       <MediaDownloader open={mediaOpen} onClose={() => setMediaOpen(false)} anchor={mediaBtn} accent={T.accent} onSaved={(n) => { say(`Saved ${n}`); setDownloads((d) => [{ id: Date.now(), name: n, status: 'Completed', ok: true }, ...d]) }} />
-      <ExtensionsMenu open={extOpen} onClose={() => setExtOpen(false)} anchor={extBtn} exts={exts} setExts={setExts} accent={T.accent} say={say} onInstall={installExtension} busy={crxBusy} storeId={(/([a-p]{32})/.exec(addr) || [])[1] || ''} />
+      <ExtensionsMenu open={extOpen} onClose={() => setExtOpen(false)} anchor={extBtn} exts={exts} setExts={setExts} accent={T.accent} say={say} onInstall={installExtension} busy={crxBusy} pct={crxPct} msg={crxMsg} storeId={(/([a-p]{32})/.exec(addr) || [])[1] || ''} />
       <SiteMenu open={menuOpen} onClose={() => setMenuOpen(false)} anchor={menuBtn} accent={T.accent} onSettings={() => setPanel('setup')} say={say} />
 
       {pageMenu && (
