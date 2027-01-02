@@ -242,6 +242,7 @@ export function MediaDownloader({ open, onClose, anchor, accent, onSaved }: { op
   const [merge, setMerge] = useState(true)
   const [prog, setProg] = useState<Record<string, number>>({})
   const [done, setDone] = useState<Record<string, boolean>>({})
+  const [errs, setErrs] = useState<Record<string, string>>({})
 
   // Real scan: the page lives in the host's WebView2, so ask the host to scan it
   // (video/audio tags + media network requests) and list what it finds.
@@ -250,6 +251,7 @@ export function MediaDownloader({ open, onClose, anchor, accent, onSaved }: { op
     setScanning(true)
     setDone({})
     setProg({})
+    setErrs({})
     setItems([])
     const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void; addEventListener?: (t: string, f: (e: MessageEvent) => void) => void; removeEventListener?: (t: string, f: (e: MessageEvent) => void) => void } } }).chrome?.webview
     if (host) {
@@ -270,15 +272,17 @@ export function MediaDownloader({ open, onClose, anchor, accent, onSaved }: { op
           return
         }
         if (m && m.type === 'mediaSaved') {
+          const mm = m as unknown as { ok?: boolean; name?: string; err?: string }
           setItems((list) => {
-            const hit = list.find((x) => x.name === m.name)
+            const hit = list.find((x) => x.name === mm.name)
             if (hit) {
-              setProg((pp) => ({ ...pp, [hit.id]: 1 }))
-              setDone((dd) => ({ ...dd, [hit.id]: !!m.ok }))
+              setProg((pp) => ({ ...pp, [hit.id]: mm.ok ? 1 : 0 }))
+              setDone((dd) => ({ ...dd, [hit.id]: !!mm.ok }))
+              if (!mm.ok) setErrs((ee) => ({ ...ee, [hit.id]: mm.err || 'Download failed — file nahi mila' }))
             }
             return list
           })
-          if (m.ok) onSaved(m.name || 'media')
+          if (mm.ok) onSaved(mm.name || 'media')
         }
       }
       host.addEventListener?.('message', onMsg)
@@ -377,10 +381,11 @@ export function MediaDownloader({ open, onClose, anchor, accent, onSaved }: { op
                     <div className="h-full rounded-full transition-[width] duration-150" style={{ width: `${(done[m.id] ? 1 : prog[m.id]) * 100}%`, background: done[m.id] ? '#16a34a' : accent }} />
                   </div>
                 )}
+                {errs[m.id] && <p className="mt-1.5 text-[12px] text-red-600">{errs[m.id]}</p>}
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs leading-snug text-gray-400">Files are saved straight to your device. Sample files are generated here so you can try the flow.</p>
+          <p className="mt-2 text-xs leading-snug text-gray-400">Files are saved straight to your Downloads folder.</p>
         </>
       )}
     </Popover>

@@ -16,7 +16,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.2.2";
+        public const string Version = "1.2.3";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -54,6 +54,8 @@ namespace Nova
         private bool _overlayOn;
         private int _shotGen;
         private string _sideUrl = "";
+        private bool _menuOpen;
+        private bool _full;
         private string _aiAccount = "";
         private string _aiToken = "";
         private string _aiModel = "@cf/zai-org/glm-4.7-flash";
@@ -120,6 +122,22 @@ namespace Nova
                     try { _content.CoreWebView2.Navigate(e.Uri); } catch { }
                 };
                 _content.CoreWebView2.SourceChanged += (s, e) => SendUrl();
+                _content.CoreWebView2.ContextMenuRequested += (s, e) =>
+                {
+                    // Right-click on the page: show our own Chrome-style menu in the design
+                    // (the page is frozen into a picture, the menu sits on top of it).
+                    try
+                    {
+                        e.Handled = true;
+                        var loc = e.Location;
+                        bool cb = false, cf = false;
+                        try { cb = _content.CoreWebView2.CanGoBack; cf = _content.CoreWebView2.CanGoForward; } catch { }
+                        _menuOpen = true;
+                        SetOverlay(true);
+                        PostChrome(new { type = "pageMenu", relX = loc.X, relY = loc.Y, canBack = cb, canFwd = cf, url = _content.CoreWebView2.Source ?? "" });
+                    }
+                    catch { }
+                };
                 _content.CoreWebView2.NavigationCompleted += (s, e) => SendUrl();
                 _content.CoreWebView2.DownloadStarting += (s, e) =>
                 {
@@ -217,6 +235,19 @@ namespace Nova
                         case "overlay":
                             bool on = root.TryGetProperty("on", out var onEl) && onEl.ValueKind == JsonValueKind.True;
                             SetOverlay(on);
+                            break;
+                        case "pageMenuClose":
+                            if (_menuOpen)
+                            {
+                                _menuOpen = false;
+                                SetOverlay(false);
+                            }
+                            break;
+                        case "pageMenuAction":
+                            string act = root.TryGetProperty("action", out var actEl) ? (actEl.GetString() ?? "") : "";
+                            _menuOpen = false;
+                            SetOverlay(false);
+                            RunMenuAction(act);
                             break;
                         case "aiConfig":
                             if (root.TryGetProperty("account", out var aiAcc) && aiAcc.ValueKind == JsonValueKind.String) _aiAccount = (aiAcc.GetString() ?? "").Trim();
@@ -660,6 +691,120 @@ namespace Nova
                 return Convert.FromBase64String(data.Substring(comma + 1));
             }
             catch { return null; }
+        }
+
+        // Actions behind the page context menu (Chrome-style).
+        private void RunMenuAction(string act)
+        {
+            try
+            {
+                switch (act)
+                {
+                    case "back":
+                        if (_content.CoreWebView2 != null && _content.CoreWebView2.CanGoBack) _content.CoreWebView2.GoBack();
+                        break;
+                    case "forward":
+                        if (_content.CoreWebView2 != null && _content.CoreWebView2.CanGoForward) _content.CoreWebView2.GoForward();
+                        break;
+                    case "reload":
+                        if (_content.CoreWebView2 != null) _content.CoreWebView2.Reload();
+                        break;
+                    case "fullscreen":
+                        ToggleFullscreen();
+                        break;
+                    case "saveAs":
+                        _ = SavePageHtmlAsync();
+                        break;
+                    case "savePdf":
+                        _ = SavePagePdfAsync();
+                        break;
+                    case "print":
+                        try { _content.CoreWebView2.ShowPrintUI(CoreWebView2PrintDialogKind.System); }
+                        catch { PostChrome(new { type = "toast", text = "Print is not available in this WebView2 version" }); }
+                        break;
+                    case "translate":
+                        {
+                            string u = "";
+                            try { u = _content.CoreWebView2.Source ?? ""; } catch { }
+                            if (u.Length > 0) ShowPage("https://translate.google.com/translate?sl=auto&tl=en&u=" + Uri.EscapeDataString(u));
+                            break;
+                        }
+                    case "source":
+                        _ = ShowPageSourceAsync();
+                        break;
+                    case "inspect":
+                        try { _content.CoreWebView2.OpenDevToolsWindow(); }
+                        catch { PostChrome(new { type = "toast", text = "DevTools is not available" }); }
+                        break;
+                    case "cast":
+                        PostChrome(new { type = "toast", text = "Cast is not available in Nova yet" });
+                        break;
+                }
+            }
+            catch { }
+        }
+
+        private void ToggleFullscreen()
+        {
+            try
+            {
+                if (!_full)
+                {
+                    _restoreBounds = Bounds;
+                    FormBorderStyle = FormBorderStyle.None;
+                    Bounds = Screen.FromControl(this).Bounds;
+                    _full = true;
+                }
+                else
+                {
+                    Bounds = _restoreBounds;
+                    _full = false;
+                }
+            }
+            catch { }
+        }
+
+        private async Task SavePageHtmlAsync()
+        {
+            try
+            {
+                string html = await _content.CoreWebView2.ExecuteScriptAsync("document.documentElement.outerHTML");
+                html = JsonSerializer.Deserialize<string>(html) ?? "";
+                string url = _content.CoreWebView2.Source ?? "page";
+                string name = "page-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".html";
+                string path = Path.Combine(DownloadsDir(), name);
+                File.WriteAllText(path, "<!doctype html>\n<!-- saved from " + url + " -->\n" + html, System.Text.Encoding.UTF8);
+                PostChrome(new { type = "toast", text = "Saved: " + name });
+            }
+            catch { }
+        }
+
+        private async Task SavePagePdfAsync()
+        {
+            try
+            {
+                string name = "page-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".pdf";
+                string path = Path.Combine(DownloadsDir(), name);
+                using (var fs = File.Create(path))
+                {
+                    await _content.CoreWebView2.PrintToPdfAsync(fs, null);
+                }
+                PostChrome(new { type = "toast", text = "Saved: " + name });
+            }
+            catch { PostChrome(new { type = "toast", text = "PDF save failed" }); }
+        }
+
+        private async Task ShowPageSourceAsync()
+        {
+            try
+            {
+                string html = await _content.CoreWebView2.ExecuteScriptAsync("document.documentElement.outerHTML");
+                html = JsonSerializer.Deserialize<string>(html) ?? "";
+                string tmp = Path.Combine(Path.GetTempPath(), "nova-source.html");
+                File.WriteAllText(tmp, "<pre style=\"white-space:pre-wrap;word-break:break-word;font:13px/1.5 Consolas,monospace\">" + System.Net.WebUtility.HtmlEncode(html) + "</pre>", System.Text.Encoding.UTF8);
+                ShowPage(new Uri(tmp).AbsoluteUri);
+            }
+            catch { }
         }
 
         private void PostChrome(object o)
@@ -1282,7 +1427,14 @@ namespace Nova
         private void ShowPage(string url)
         {
             _pageShown = true;
-            if (_shownUrl != url)
+            string cur = "";
+            try { cur = _content.CoreWebView2 != null ? (_content.CoreWebView2.Source ?? "") : ""; } catch { }
+            // The design echoes the page url back after every navigation (it learns it from
+            // the url message). Navigating to the url the webview is already on reloads the
+            // page and wipes the back/forward history, so only navigate when it really differs.
+            bool same = string.Equals(cur, url, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(cur.TrimEnd('/'), url.TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
+            if (!same && _shownUrl != url)
             {
                 _shownUrl = url;
                 try { _content.CoreWebView2.Navigate(url); } catch { }

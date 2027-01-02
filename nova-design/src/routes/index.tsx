@@ -157,6 +157,7 @@ function Home() {
   const [addr, setAddr] = useState('')
   const [toast, setToast] = useState('')
   const [extra, setExtra] = useState<{ name: string; url: string }[]>([])
+  const [pageMenu, setPageMenu] = useState<{ x: number; y: number; canBack: boolean; canFwd: boolean; url: string } | null>(null)
   const [spin, setSpin] = useState(false)
   const [temp] = useState(18)
   const [panel, setPanel] = useState<'none' | 'setup' | 'ai'>('none')
@@ -534,6 +535,22 @@ function Home() {
       const m = d as { type?: string; data?: string | null; value?: string; ok?: boolean; id?: string; path?: string; name?: string; canBack?: boolean; canFwd?: boolean; err?: string }
       if (!m) return
       if (m.type === 'pageShot') { setPageShot(typeof m.data === 'string' ? m.data : null); return }
+      if (m.type === 'pageMenu') {
+        const mm = m as unknown as { relX?: number; relY?: number; canBack?: boolean; canFwd?: boolean; url?: string }
+        const fr = frameRef.current?.getBoundingClientRect()
+        const lx = (fr ? fr.left + RAIL_STRIP : 100) + (mm.relX || 0)
+        const ly = (fr ? fr.top : 100) + (mm.relY || 0)
+        const MW = 300, MH = 470
+        setPageMenu({
+          x: Math.max(8, Math.min(lx, window.innerWidth - MW - 8)),
+          y: Math.max(8, Math.min(ly, window.innerHeight - MH)),
+          canBack: !!mm.canBack,
+          canFwd: !!mm.canFwd,
+          url: mm.url || '',
+        })
+        return
+      }
+      if (m.type === 'toast') { const tt = (m as unknown as { text?: string }).text; if (tt) say(tt); return }
       if (m.type === 'url' && typeof m.value === 'string') {
         const u = m.value
         setAddr(u)
@@ -567,6 +584,51 @@ function Home() {
     if (cur && cur.kind === 'page') host.postMessage(JSON.stringify({ type: 'show', url: cur.url || null }))
     else host.postMessage(JSON.stringify({ type: 'hide' }))
   }, [active, tabs])
+
+  function closePageMenu() {
+    setPageMenu(null)
+    hostPost({ type: 'pageMenuClose' })
+  }
+  function pageMenuAct(action: string) {
+    const m = pageMenu
+    setPageMenu(null)
+    if (action === 'addDial' || action === 'bookmark') {
+      hostPost({ type: 'pageMenuClose' })
+      if (m && m.url) {
+        let nm = m.url
+        try { nm = new URL(m.url).hostname.replace(/^www\./, '') } catch { /* ignore */ }
+        setExtra((l) => (l.some((x) => x.url === m.url) ? l : [...l, { name: nm, url: m.url }]))
+        say(action === 'addDial' ? 'Added to Speed Dial' : 'Bookmarked')
+      }
+      return
+    }
+    if (action === 'copyAddr') {
+      hostPost({ type: 'pageMenuClose' })
+      const u = m ? m.url : addr
+      try { navigator.clipboard.writeText(u).then(() => say('Address copied')).catch(() => say('Copy failed')) } catch { say('Copy failed') }
+      return
+    }
+    hostPost({ type: 'pageMenuAction', action })
+  }
+  useEffect(() => {
+    if (!pageMenu) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closePageMenu() }
+    const onDown = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest('[data-page-menu]')) closePageMenu() }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('mousedown', onDown)
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('mousedown', onDown) }
+  }, [pageMenu])
+
+  useEffect(() => {
+    // Chrome-style keyboard shortcuts on the page: F5 reload, Alt+Left/Right back/forward.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'F5') { e.preventDefault(); hostPost({ type: 'reload' }) }
+      else if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); hostPost({ type: 'back' }) }
+      else if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); hostPost({ type: 'forward' }) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   useEffect(() => {
     // Chrome-style: the top chrome never zooms or scrolls. Block Ctrl/Cmd + wheel
@@ -1130,9 +1192,48 @@ function Home() {
       </div>
 
       {snapOpen && <SnapshotTool onClose={() => setSnapOpen(false)} accent={T.accent} say={say} />}
-      <MediaDownloader open={mediaOpen} onClose={() => setMediaOpen(false)} anchor={mediaBtn} accent={T.accent} onSaved={(n) => say(`Saved ${n}`)} />
+      <MediaDownloader open={mediaOpen} onClose={() => setMediaOpen(false)} anchor={mediaBtn} accent={T.accent} onSaved={(n) => { say(`Saved ${n}`); setDownloads((d) => [{ id: Date.now(), name: n, status: 'Completed', ok: true }, ...d]) }} />
       <ExtensionsMenu open={extOpen} onClose={() => setExtOpen(false)} anchor={extBtn} exts={exts} setExts={setExts} accent={T.accent} say={say} onInstall={installExtension} busy={crxBusy} storeId={(/([a-p]{32})/.exec(addr) || [])[1] || ''} />
       <SiteMenu open={menuOpen} onClose={() => setMenuOpen(false)} anchor={menuBtn} accent={T.accent} onSettings={() => setPanel('setup')} say={say} />
+
+      {pageMenu && (
+        <div data-page-menu="1" role="menu" aria-label="Page menu" className="anim-pop fixed z-[80] w-[300px] overflow-hidden rounded-xl border border-black/10 bg-white py-1.5 text-[15px] text-gray-900 shadow-[0_12px_40px_rgba(0,0,0,0.25)]" style={{ left: pageMenu.x, top: pageMenu.y }}>
+          {[
+            { a: 'back', label: 'Back', key: 'Alt+Left', dis: !pageMenu.canBack },
+            { a: 'forward', label: 'Forward', key: 'Shift+Backspace', dis: !pageMenu.canFwd },
+            { a: 'reload', label: 'Reload', key: 'F5', dis: false },
+            { sep: true },
+            { a: 'addDial', label: 'Add to Speed Dial', key: '', dis: false },
+            { a: 'bookmark', label: 'Bookmark this page', key: '', dis: false },
+            { sep: true },
+            { a: 'fullscreen', label: 'Enter full screen', key: 'F11', dis: false },
+            { a: 'copyAddr', label: 'Copy address', key: '', dis: false },
+            { sep: true },
+            { a: 'saveAs', label: 'Save as…', key: 'Ctrl+S', dis: false },
+            { a: 'savePdf', label: 'Save as PDF…', key: '', dis: false },
+            { a: 'print', label: 'Print…', key: 'Ctrl+P', dis: false },
+            { a: 'cast', label: 'Cast…', key: '', dis: false },
+            { a: 'translate', label: 'Translate to English', key: '', dis: false },
+            { sep: true },
+            { a: 'source', label: 'Page source', key: 'Ctrl+U', dis: false },
+            { a: 'inspect', label: 'Inspect element', key: 'Ctrl+Shift+C', dis: false },
+          ].map((it, i) => it.sep ? (
+            <div key={'s' + i} className="my-1 h-px bg-gray-200" />
+          ) : (
+            <button
+              key={it.a}
+              type="button"
+              role="menuitem"
+              disabled={it.dis}
+              onClick={() => pageMenuAct(it.a as string)}
+              className={`flex w-full items-center justify-between px-4 py-2 text-left transition-colors ${it.dis ? 'cursor-default text-gray-400' : 'hover:bg-gray-100'}`}
+            >
+              <span>{it.label}</span>
+              {it.key && <span className={`text-[13px] ${it.dis ? 'text-gray-300' : 'text-gray-500'}`}>{it.key}</span>}
+            </button>
+          ))}
+        </div>
+      )}
 
       {dlOpen && (
         <div ref={dlRef} data-nv-overlay="downloads" role="dialog" aria-label="Downloads" className="anim-pop fixed z-50 rounded-3xl border border-black/5 bg-white/95 p-6 shadow-[0_20px_60px_rgba(0,0,0,0.3)] backdrop-blur-xl" style={{ left: dlPos.left, top: dlPos.top, width: dlPos.width }}>
