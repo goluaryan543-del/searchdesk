@@ -16,7 +16,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.2.1";
+        public const string Version = "1.2.2";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -848,6 +848,100 @@ namespace Nova
   return JSON.stringify({title:document.title,url:location.href,text:txt,elements:out.slice(0,60)});
 })()";
 
+        // ARIA-tree snapshot with refs (Playwright-MCP style): a compact role/name tree where
+        // every interactive node carries a stable [ref=eN]. Refs survive same-document
+        // updates and die on navigation, exactly like the tools that popularised this.
+        private const string AriaSnapshotJs = """
+(function(){
+  function vis(el){
+    if(!el||!el.isConnected) return false;
+    var s=getComputedStyle(el);
+    if(s.display==='none'||s.visibility==='hidden'||Number(s.opacity)===0) return false;
+    var r=el.getBoundingClientRect();
+    return r.width>1&&r.height>1;
+  }
+  function roleOf(el){
+    var r=(el.getAttribute('role')||'').toLowerCase();
+    if(r) return r;
+    var tag=el.tagName.toLowerCase();
+    if(tag==='a') return el.getAttribute('href')?'link':'';
+    if(tag==='button') return 'button';
+    if(tag==='input'){
+      var t=(el.getAttribute('type')||'text').toLowerCase();
+      if(t==='checkbox') return 'checkbox';
+      if(t==='radio') return 'radio';
+      if(t==='submit'||t==='button'||t==='reset') return 'button';
+      if(t==='search') return 'searchbox';
+      return 'textbox';
+    }
+    if(tag==='textarea') return 'textbox';
+    if(tag==='select') return 'combobox';
+    if(/^h[1-6]$/.test(tag)) return 'heading';
+    if(tag==='img') return 'img';
+    if(tag==='nav') return 'navigation';
+    if(tag==='main') return 'main';
+    if(tag==='form') return 'form';
+    if(tag==='li') return 'listitem';
+    if(tag==='summary') return 'button';
+    return '';
+  }
+  function nameOf(el){
+    var n=el.getAttribute('aria-label')||el.getAttribute('placeholder')||el.getAttribute('title')||'';
+    if(!n){
+      if(el.tagName==='INPUT'||el.tagName==='TEXTAREA'||el.tagName==='SELECT') n='';
+      else n=(el.innerText||el.textContent||'');
+    }
+    return n.replace(/\s+/g,' ').trim().slice(0,80);
+  }
+  var seq=window.__nvRefSeq||0;
+  function refOf(el){
+    var r=el.getAttribute('data-nv-ref');
+    if(!r){ seq++; r='e'+seq; el.setAttribute('data-nv-ref', r); }
+    return r;
+  }
+  // topmost overlay: while a popup is open only its own elements get refs
+  var all=[].slice.call(document.querySelectorAll('body *'));
+  var overlay=null, oz=-1;
+  for(var i=0;i<all.length;i++){
+    var e=all[i]; if(!vis(e)) continue;
+    var st=getComputedStyle(e);
+    if(st.position!=='fixed'&&st.position!=='sticky') continue;
+    var rr=e.getBoundingClientRect();
+    if(rr.width*rr.height < window.innerWidth*window.innerHeight*0.15) continue;
+    var z=parseInt(st.zIndex,10); if(isNaN(z)) z=0;
+    if(z>=oz){ oz=z; overlay=e; }
+  }
+  var lines=[], n=0;
+  for(var i=0;i<all.length&&lines.length<70;i++){
+    var el=all[i];
+    if(!vis(el)) continue;
+    var role=roleOf(el);
+    if(!role) continue;
+    if(el.children.length>0 && role!=='button' && role!=='link' && role!=='heading' && role!=='combobox' && role!=='textbox') continue;
+    var r=el.getBoundingClientRect();
+    if(r.bottom<-window.innerHeight||r.top>window.innerHeight*4) continue;
+    var inOverlay = overlay ? (overlay===el || overlay.contains(el)) : true;
+    if(overlay && !inOverlay) continue;
+    var nm=nameOf(el);
+    var ref=refOf(el);
+    var extra='';
+    if(role==='textbox'||role==='searchbox'||role==='combobox'){ var v=(el.value||''); if(v) extra+=' value="'+String(v).slice(0,40)+'"'; }
+    if(role==='checkbox'||role==='radio'){ extra+= el.checked ? ' checked' : ''; }
+    lines.push('['+ref+'] '+role+(nm?' "'+nm+'"':'')+extra);
+  }
+  window.__nvRefSeq=seq;
+  var body=(document.body?document.body.innerText:'').replace(/\n{3,}/g,'\n\n').slice(0,1800);
+  return JSON.stringify({
+    title:document.title,
+    url:location.href,
+    popup: overlay ? ((overlay.getAttribute('role')||'overlay')) : '',
+    tree: lines.join('\n'),
+    count: lines.length,
+    text: body
+  });
+})()
+""";
+
         private static readonly Regex RiskyText = new Regex(
             "\\b(pay|payment|buy|purchase|order now|place order|checkout|delete|remove|confirm|submit|send|post|logout|sign out|unsubscribe|cancel order)\\b",
             RegexOptions.IgnoreCase);
@@ -862,7 +956,8 @@ namespace Nova
 
         private async Task<JsonElement?> FindTarget(JsonElement args, bool needInput)
         {
-            string js = "(function(a){var el=null;if(a.id){el=document.querySelector('[data-nv-id=\"'+a.id+'\"]')}" +
+            string js = "(function(a){var el=null;if(a.ref){el=document.querySelector('[data-nv-ref=\"'+a.ref+'\"]')}" +
+                "if(!el&&a.id){el=document.querySelector('[data-nv-id=\"'+a.id+'\"]')||document.querySelector('[data-nv-ref=\"e'+a.id+'\"]')}" +
                 "if(!el&&a.selector){try{el=document.querySelector(a.selector)}catch(e){}}" +
                 "if(!el&&a.text){var t=String(a.text).toLowerCase();var all=document.querySelectorAll('a,button,[role=button],[role=link],input,select,textarea,summary,li,div,span');" +
                 "for(var i=0;i<all.length;i++){var e=all[i];var tx=(e.innerText||e.value||e.getAttribute('aria-label')||e.getAttribute('placeholder')||'').replace(/\\s+/g,' ').trim().toLowerCase();" +
@@ -945,7 +1040,7 @@ namespace Nova
                 {
                     case "read_page":
                         {
-                            var j = await JsJson(ElementMapJs);
+                            var j = await JsJson(AriaSnapshotJs);
                             data = j != null ? j.Value.GetRawText() : "{}";
                             break;
                         }

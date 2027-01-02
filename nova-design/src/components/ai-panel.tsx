@@ -16,13 +16,13 @@ const fn = (name: string, description: string, properties: Record<string, unknow
 })
 
 const TOOLS = [
-  fn('read_page', 'Read the page: title, url, visible text and a numbered list of clickable elements (id, tag, text). Call this first.'),
+  fn('read_page', 'Read the page: an accessibility tree with refs like [e6] button "Sign in", plus title, url and a short text. Call this first, and again after a navigation or a failed action.'),
   fn('page_state', 'Current url, title and scroll position.'),
-  fn('click', 'Click an element by its element id from read_page (best), or by text.', { id: { type: 'number' }, text: { type: 'string' }, selector: { type: 'string' } }),
-  fn('hover', 'Move the mouse over an element (for menus that open on hover).', { id: { type: 'number' }, text: { type: 'string' } }),
-  fn('type', 'Type into an input or textarea. Use submit:true to press Enter after typing.', { text: { type: 'string' }, id: { type: 'number' }, selector: { type: 'string' }, submit: { type: 'boolean' } }, ['text']),
+  fn('click', 'Click an element by its ref from read_page (best, e.g. "e6"), or by text.', { ref: { type: 'string', description: 'ref from read_page, like e6' }, text: { type: 'string' }, selector: { type: 'string' } }),
+  fn('hover', 'Move the mouse over an element (for menus that open on hover).', { ref: { type: 'string' }, text: { type: 'string' } }),
+  fn('type', 'Type into an input or textarea. Give the ref from read_page. Use submit:true to press Enter after typing.', { text: { type: 'string' }, ref: { type: 'string' }, selector: { type: 'string' }, submit: { type: 'boolean' } }, ['text']),
   fn('press', 'Press a key on the page: Enter, Escape, Tab.', { key: { type: 'string' } }, ['key']),
-  fn('select_option', 'Choose an option in a dropdown (select element).', { id: { type: 'number' }, value: { type: 'string' } }, ['value']),
+  fn('select_option', 'Choose an option in a dropdown (select element).', { ref: { type: 'string' }, value: { type: 'string' } }, ['value']),
   fn('scroll', 'Scroll the page. Negative dy scrolls up.', { dy: { type: 'number' } }),
   fn('wait_for', 'Wait until text or a selector appears on the page (max 15s).', { text: { type: 'string' }, selector: { type: 'string' }, ms: { type: 'number' } }),
   fn('screenshot', 'Take a screenshot of the page. It is saved to Downloads and shown to the user in the chat.'),
@@ -47,15 +47,16 @@ const VISION_HINTS = ['qwen3.8', 'kimi', 'llama-4-scout', 'gemma-4', 'llama-3.2-
 
 const BASE_PROMPT = `You are Crawl AI, an agent working inside the Nova browser. You act in steps with tools.
 Rules:
-1. Start with read_page. It returns the page text and a numbered list of clickable elements (id, tag, text). Use those ids with click / type / hover / select_option instead of guessing.
-2. After every action look at the result (the reply includes the new title/url). If nothing changed, try another element, scroll, or wait_for.
-3. When a page is loading, call wait_for with text or a selector.
-4. Use screenshot only if the page is visual (canvas, images, maps).
-5. If a popup, cookie banner or modal blocks the page, call close_popup (find_popups first if unsure what is on screen).
-6. If the user asks for a screenshot, call screenshot — it is saved to Downloads and shown to the user in the chat.
-7. Use remember to store a site note you learned (e.g. "YouTube: after load, the search box is the input element").
-8. Never pay, buy, delete, send or submit on the user's behalf without asking — those clicks show a confirm card to the user.
-9. Work until the task is done, then answer briefly in the same language the user wrote (Hinglish/Hindi or English).`
+1. Start with read_page. It returns an accessibility tree with refs like [e6] button "Sign in". Always act with the ref (click {ref:"e6"}, type {ref:"e4"}) instead of guessing text or a selector.
+2. After every action look at the result (the reply includes the new title/url). If nothing changed, or an action failed, call read_page again for fresh refs (refs die when the page changes) instead of rewording the text.
+3. If read_page says popup is set, the page has an overlay: only its own elements get refs, so close it with close_popup first.
+4. When a page is loading, call wait_for with text or a selector.
+5. Use screenshot only if the page is visual (canvas, images, maps).
+6. If a popup, cookie banner or modal blocks the page, call close_popup (find_popups first if unsure what is on screen).
+7. If the user asks for a screenshot, call screenshot — it is saved to Downloads and shown to the user in the chat.
+8. Use remember to store a site note you learned (e.g. "YouTube: after load, the search box is the input element").
+9. Never pay, buy, delete, send or submit on the user's behalf without asking — those clicks show a confirm card to the user.
+10. Work until the task is done, then answer briefly in the same language the user wrote (Hinglish/Hindi or English).`
 
 function loadMem(): Record<string, string[]> {
   try { return JSON.parse(localStorage.getItem('crawl-memory') || '{}') } catch { return {} }
