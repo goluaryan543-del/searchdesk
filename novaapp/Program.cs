@@ -18,7 +18,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.7.2";
+        public const string Version = "1.7.3";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -452,6 +452,8 @@ namespace Nova
             catch { }
         }
 
+        private static long U64(ulong? v) { try { return v.HasValue ? (long)v.Value : 0L; } catch { return 0L; } }
+
         private void TrackDownload(CoreWebView2DownloadOperation op, string name, string path)
         {
             try
@@ -464,13 +466,13 @@ namespace Nova
                     State = "downloading",
                     Time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                 };
-                try { ent.Total = op.TotalBytesToReceive; ent.Received = op.BytesReceived; } catch { }
+                try { ent.Total = U64(op.TotalBytesToReceive); ent.Received = U64(op.BytesReceived); } catch { }
                 _downloads.Insert(0, ent);
                 if (_downloads.Count > 40) _downloads.RemoveRange(40, _downloads.Count - 40);
                 PostDownloads();
                 op.BytesReceivedChanged += (s, e) =>
                 {
-                    try { ent.Received = op.BytesReceived; if (op.TotalBytesToReceive > 0) ent.Total = op.TotalBytesToReceive; PostDownloadsThrottled(); } catch { }
+                    try { ent.Received = U64(op.BytesReceived); long tt = U64(op.TotalBytesToReceive); if (tt > 0) ent.Total = tt; PostDownloadsThrottled(); } catch { }
                 };
                 op.StateChanged += (s, e) =>
                 {
@@ -479,7 +481,8 @@ namespace Nova
                         if (op.State == CoreWebView2DownloadState.Completed)
                         {
                             ent.State = "done";
-                            if (op.TotalBytesToReceive > 0) ent.Total = op.TotalBytesToReceive;
+                            long tt = U64(op.TotalBytesToReceive);
+                            if (tt > 0) ent.Total = tt;
                             ent.Received = ent.Total > 0 ? ent.Total : ent.Received;
                         }
                         else if (op.State == CoreWebView2DownloadState.Interrupted) ent.State = "failed";
