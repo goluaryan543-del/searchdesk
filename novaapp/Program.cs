@@ -18,7 +18,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.4.8";
+        public const string Version = "1.4.9";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -1505,6 +1505,33 @@ namespace Nova
             ("histats.com", "Histats"), ("getclicky.com", "Clicky"), ("ads.yahoo.com", "Yahoo"),
         };
 
+        // Company ka asli (jaana-pehchaana) domain — favicon isi se laate hain.
+        // Blocked request ka host (jaise googletagmanager.com) favicon service pe
+        // icon nahi deta, isliye company ka main domain use karte hain.
+        private static readonly Dictionary<string, string> CompanyDomains = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Google"] = "google.com", ["Microsoft"] = "microsoft.com", ["Cloudflare"] = "cloudflare.com",
+            ["Hotjar"] = "hotjar.com", ["Mixpanel"] = "mixpanel.com", ["Twilio Segment"] = "segment.com",
+            ["Amplitude"] = "amplitude.com", ["Meta"] = "facebook.com", ["X (Twitter)"] = "x.com", ["Branch"] = "branch.io",
+            ["FullStory"] = "fullstory.com", ["Mouseflow"] = "mouseflow.com", ["Crazy Egg"] = "crazyegg.com",
+            ["New Relic"] = "newrelic.com", ["Sentry"] = "sentry.io", ["Bugsnag"] = "bugsnag.com", ["Datadog"] = "datadoghq.com",
+            ["Adobe"] = "adobe.com", ["Salesforce"] = "salesforce.com", ["Oracle"] = "oracle.com", ["Exelate"] = "exelate.com",
+            ["MediaMath"] = "mediamath.com", ["LiveRamp"] = "liveramp.com", ["Lotame"] = "lotame.com",
+            ["PulsePoint"] = "pulsepoint.com", ["Neustar"] = "neustar.biz", ["LiveIntent"] = "liveintent.com",
+            ["Criteo"] = "criteo.com", ["Taboola"] = "taboola.com", ["Outbrain"] = "outbrain.com", ["PubMatic"] = "pubmatic.com",
+            ["Magnite"] = "magnite.com", ["Amazon"] = "amazon.com", ["Xandr"] = "xandr.com", ["Comscore"] = "comscore.com",
+            ["Quantcast"] = "quantcast.com", ["The Trade Desk"] = "thetradedesk.com", ["Adform"] = "adform.com",
+            ["Equativ"] = "equativ.com", ["Index Exchange"] = "indexexchange.com", ["OpenX"] = "openx.com",
+            ["33Across"] = "33across.com", ["Sharethrough"] = "sharethrough.com", ["Teads"] = "teads.com", ["SpotX"] = "spotx.tv",
+            ["AdRoll"] = "adroll.com", ["Yieldmo"] = "yieldmo.com", ["IAS"] = "integralads.com", ["DoubleVerify"] = "doubleverify.com",
+            ["Adsterra"] = "adsterra.com", ["PropellerAds"] = "propellerads.com", ["PopAds"] = "popads.net",
+            ["Revcontent"] = "revcontent.com", ["AdPushup"] = "adpushup.com", ["Ezoic"] = "ezoic.com",
+            ["Mediavine"] = "mediavine.com", ["Sovrn"] = "sovrn.com", ["GumGum"] = "gumgum.com", ["TripleLift"] = "triplelift.com",
+            ["District M"] = "districtm.io", ["MGID"] = "mgid.com", ["Zemanta"] = "zemanta.com", ["Smaato"] = "smaato.com",
+            ["AdColony"] = "adcolony.com", ["Unity Ads"] = "unity.com", ["Yandex"] = "yandex.com",
+            ["StatCounter"] = "statcounter.com", ["Histats"] = "histats.com", ["Clicky"] = "clicky.com", ["Yahoo"] = "yahoo.com",
+        };
+
         private static string CompanyOf(string url)
         {
             foreach (var kv in CompanyMap)
@@ -1573,7 +1600,9 @@ namespace Nova
                     {
                         name = k.Key,
                         count = k.Value,
-                        domain = _adEntityDomain.TryGetValue(k.Key, out var d) ? d : "",
+                        domain = CompanyDomains.TryGetValue(k.Key, out var cd) && cd.Length > 0
+                            ? cd
+                            : (_adEntityDomain.TryGetValue(k.Key, out var d) ? d : ""),
                     }).ToList();
                 _chrome.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new
                 {
