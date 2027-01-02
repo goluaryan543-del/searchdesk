@@ -1,7 +1,7 @@
 import { ArrowUp, Mic, Plus, Settings, SquarePlus, Sparkles, Square, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
-type Msg = { role: 'user' | 'bot'; text: string }
+type Msg = { role: 'user' | 'bot'; text: string; image?: string }
 type TabInfo = { id: number; title: string; url?: string; kind: string }
 const IDEAS = ['Is page ka summary do', 'Google pe modi search karo', 'YouTube kholo aur pehla video chalao', 'Page ka pehla link kholo']
 
@@ -25,7 +25,10 @@ const TOOLS = [
   fn('select_option', 'Choose an option in a dropdown (select element).', { id: { type: 'number' }, value: { type: 'string' } }, ['value']),
   fn('scroll', 'Scroll the page. Negative dy scrolls up.', { dy: { type: 'number' } }),
   fn('wait_for', 'Wait until text or a selector appears on the page (max 15s).', { text: { type: 'string' }, selector: { type: 'string' }, ms: { type: 'number' } }),
-  fn('screenshot', 'Take a screenshot of the page (only useful with a vision model).'),
+  fn('screenshot', 'Take a screenshot of the page. It is saved to Downloads and shown to the user in the chat.'),
+  fn('find_popups', 'Check whether a popup, cookie banner or modal is covering the page and list its buttons.'),
+  fn('close_popup', 'Close the popup / cookie banner / modal that is covering the page (clicks its close or reject button, then Escape, then hides it).'),
+  fn('extract_links', 'List the visible links on the page (text + url).'),
   fn('navigate', 'Open a URL in the current tab.', { url: { type: 'string' } }, ['url']),
   fn('back', 'Go back in history.'),
   fn('forward', 'Go forward in history.'),
@@ -48,9 +51,11 @@ Rules:
 2. After every action look at the result (the reply includes the new title/url). If nothing changed, try another element, scroll, or wait_for.
 3. When a page is loading, call wait_for with text or a selector.
 4. Use screenshot only if the page is visual (canvas, images, maps).
-5. Use remember to store a site note you learned (e.g. "YouTube: after load, the search box is the input element").
-6. Never pay, buy, delete, send or submit on the user's behalf without asking — those clicks show a confirm card to the user.
-7. Work until the task is done, then answer briefly in the same language the user wrote (Hinglish/Hindi or English).`
+5. If a popup, cookie banner or modal blocks the page, call close_popup (find_popups first if unsure what is on screen).
+6. If the user asks for a screenshot, call screenshot — it is saved to Downloads and shown to the user in the chat.
+7. Use remember to store a site note you learned (e.g. "YouTube: after load, the search box is the input element").
+8. Never pay, buy, delete, send or submit on the user's behalf without asking — those clicks show a confirm card to the user.
+9. Work until the task is done, then answer briefly in the same language the user wrote (Hinglish/Hindi or English).`
 
 function loadMem(): Record<string, string[]> {
   try { return JSON.parse(localStorage.getItem('crawl-memory') || '{}') } catch { return {} }
@@ -209,7 +214,8 @@ export function AiPanel({ open, onClose, accent, soft, say, tabs, active, addr, 
       }
       if (name === 'screenshot' && parsed.image) {
         pendingImage.current = parsed.image
-        return JSON.stringify({ ok: true, note: 'screenshot attached as an image' })
+        setMsgs((m) => [...m, { role: 'bot', text: 'Screenshot', image: parsed.image }])
+        return JSON.stringify({ ok: true, saved: (parsed as unknown as { saved?: string }).saved || '', note: 'screenshot shown to the user and saved to Downloads' })
       }
     } catch { /* plain text result */ }
     return out
@@ -355,7 +361,14 @@ export function AiPanel({ open, onClose, accent, soft, say, tabs, active, addr, 
             </div>
           )}
           {msgs.map((m, i) => (
-            <div key={i} className={`anim-pop max-w-[86%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-[15px] leading-relaxed ${m.role === 'user' ? 'self-end rounded-br-md text-white' : 'self-start rounded-bl-md bg-gray-100 text-gray-900'}`} style={m.role === 'user' ? { background: accent } : undefined}>{m.text || '\u00a0'}</div>
+            <div key={i} className={`anim-pop max-w-[86%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-[15px] leading-relaxed ${m.role === 'user' ? 'self-end rounded-br-md text-white' : 'self-start rounded-bl-md bg-gray-100 text-gray-900'}`} style={m.role === 'user' ? { background: accent } : undefined}>
+              {m.image ? (
+                <>
+                  <img src={m.image} alt="Screenshot" className="mb-1 w-full rounded-lg" />
+                  <span className="text-[12px] text-gray-500">Screenshot — Downloads me save bhi ho gaya</span>
+                </>
+              ) : (m.text || '\u00a0')}
+            </div>
           ))}
           {busy && (
             <div className="anim-pop flex items-center gap-2 self-start rounded-2xl rounded-bl-md bg-gray-100 px-3.5 py-2.5 text-[13px] text-gray-600">

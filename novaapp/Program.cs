@@ -16,7 +16,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.2.0";
+        public const string Version = "1.2.1";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -884,6 +884,52 @@ namespace Nova
             catch { }
         }
 
+        // Popup / overlay detection and dismissal (cookie banners, modals, newsletter popups).
+        // Heuristics: ARIA dialog roles, fixed high-z overlays, consent/modal class markers,
+        // then a dismiss-button dictionary (close > reject > later > skip; accept is last).
+        private const string PopupJs = """
+(function(a){
+  function vis(el){ if(!el||!el.isConnected) return false; var s=getComputedStyle(el); if(s.display==='none'||s.visibility==='hidden'||Number(s.opacity)===0) return false; var r=el.getBoundingClientRect(); return r.width>1&&r.height>1; }
+  function txt(el){ return (el.innerText||el.textContent||'').replace(/\s+/g,' ').trim(); }
+  function sig(el){ var t=txt(el).toLowerCase(); var x=[el.getAttribute('aria-label'),el.getAttribute('title'),el.id,typeof el.className==='string'?el.className:''].filter(Boolean).join(' ').toLowerCase(); return t+' '+x; }
+  function z(el){ var zz=parseInt(getComputedStyle(el).zIndex,10); return isNaN(zz)?0:zz; }
+  var all=[].slice.call(document.querySelectorAll('body *'));
+  var overlays=[];
+  for(var i=0;i<all.length;i++){
+    var el=all[i]; if(!vis(el)) continue;
+    var st=getComputedStyle(el); var r=el.getBoundingClientRect();
+    var dlg=el.matches('[role=dialog],[role=alertdialog],[aria-modal=true],dialog[open]');
+    var fixed=(st.position==='fixed'||st.position==='sticky');
+    var big=r.width*r.height>window.innerWidth*window.innerHeight*0.2;
+    var named=/cookie|consent|gdpr|modal|popup|overlay|dialog|banner|newsletter|subscribe/i.test(sig(el));
+    if(dlg||(fixed&&(big||named))||(named&&big)) overlays.push(el);
+  }
+  overlays=overlays.filter(function(e){ return !overlays.some(function(o){ return o!==e && o.contains(e); }); });
+  overlays.sort(function(p,q){ var dz=z(q)-z(p); if(dz) return dz; return (p.compareDocumentPosition(q)&4)?-1:1; });
+  var top=overlays[0];
+  if(!top) return JSON.stringify({found:false});
+  function kind(el){ var sg=sig(el); if(/cookie|consent|gdpr/i.test(sg)) return 'consent'; if(/newsletter|subscribe/i.test(sg)) return 'newsletter'; return 'dialog'; }
+  function score(b){
+    var t=(txt(b)+' '+[b.getAttribute('aria-label'),b.getAttribute('title'),b.id,typeof b.className==='string'?b.className:''].filter(Boolean).join(' ')).toLowerCase().trim();
+    var s=0;
+    if(/^(×|✕|✖|✗|x|close|kapat|schließen|fermer|cerrar|chiudi)$/.test(t)) s+=10;
+    if(/\b(close|dismiss|kapat|schließen|fermer|cerrar|chiudi)\b/.test(t)) s+=8;
+    if(/\b(reject all|decline all|deny all|only necessary|only essential|necessary cookies|do not sell|continue without accepting|reject|decline|no thanks|not now|later|skip)\b/.test(t)) s+=6;
+    if(/\b(accept|allow all|agree|got it|i understand)\b/.test(t)) s-=4;
+    return s;
+  }
+  var btns=[].slice.call(top.querySelectorAll('button,[role=button],a,[onclick],[aria-label]')).filter(vis);
+  btns.sort(function(p,q){ return score(q)-score(p); });
+  var pick=btns.length?btns[0]:null;
+  var info={found:true, kind:kind(top), label:txt(top).slice(0,80), buttons:btns.slice(0,5).map(function(b){ return (txt(b).slice(0,40)||b.getAttribute('aria-label')||b.getAttribute('title')||''); })};
+  if(a && a.list) return JSON.stringify(info);
+  if(a && a.hide){ top.style.display='none'; info.closed=true; info.via='hidden'; return JSON.stringify(info); }
+  if(pick && score(pick)>0){ var r=pick.getBoundingClientRect(); info.x=Math.round(r.left+r.width/2); info.y=Math.round(r.top+r.height/2); info.via=(txt(pick).slice(0,40)||pick.getAttribute('aria-label')||'button'); return JSON.stringify(info); }
+  info.x=Math.round(window.innerWidth/2); info.y=Math.round(window.innerHeight/2);
+  return JSON.stringify(info);
+})()
+""";
+
         private async Task AiToolAsync(string id, string name, string argsJson)
         {
             bool ok = true;
@@ -987,6 +1033,61 @@ namespace Nova
                             if (data.IndexOf("\"ok\":true") < 0) ok = false;
                             break;
                         }
+                    case "find_popups":
+                        {
+                            var j = await JsJson(PopupJs.Replace("a && a.list", "a && a.list").Replace("})()", "})()"));
+                            data = j != null ? j.Value.GetRawText() : "{\"found\":false}";
+                            break;
+                        }
+                    case "close_popup":
+                        {
+                            string pj = PopupJs;
+                            var j = await JsJson(pj);
+                            string raw = j != null ? j.Value.GetRawText() : "{\"found\":false}";
+                            bool found = false, hasXY = false;
+                            int px = 0, py = 0;
+                            try
+                            {
+                                using (var d = JsonDocument.Parse(raw))
+                                {
+                                    found = d.RootElement.TryGetProperty("found", out var f) && f.ValueKind == JsonValueKind.True;
+                                    if (d.RootElement.TryGetProperty("x", out var xe) && d.RootElement.TryGetProperty("y", out var ye)) { hasXY = true; px = xe.GetInt32(); py = ye.GetInt32(); }
+                                }
+                            }
+                            catch { }
+                            if (!found) { data = "{\"ok\":true,\"found\":false,\"note\":\"koi popup nahi mila\"}"; break; }
+                            if (hasXY)
+                            {
+                                await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", "{\"type\":\"mouseMoved\",\"x\":" + px + ",\"y\":" + py + "}");
+                                await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", "{\"type\":\"mousePressed\",\"x\":" + px + ",\"y\":" + py + ",\"button\":\"left\",\"clickCount\":1}");
+                                await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", "{\"type\":\"mouseReleased\",\"x\":" + px + ",\"y\":" + py + ",\"button\":\"left\",\"clickCount\":1}");
+                                await Task.Delay(500);
+                            }
+                            // verify: still there? press Escape, then as a last resort hide the node
+                            var chk = await JsJson(pj);
+                            bool still = chk != null && chk.Value.TryGetProperty("found", out var f2) && f2.ValueKind == JsonValueKind.True;
+                            if (still)
+                            {
+                                await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", "{\"type\":\"keyDown\",\"key\":\"Escape\",\"code\":\"Escape\",\"windowsVirtualKeyCode\":27}");
+                                await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", "{\"type\":\"keyUp\",\"key\":\"Escape\",\"code\":\"Escape\",\"windowsVirtualKeyCode\":27}");
+                                await Task.Delay(500);
+                                chk = await JsJson(pj);
+                                still = chk != null && chk.Value.TryGetProperty("found", out var f3) && f3.ValueKind == JsonValueKind.True;
+                            }
+                            if (still)
+                            {
+                                var hid = await JsJson(pj.Replace("(function(a){", "(function(a){a=a||{};a.hide=true;"));
+                                raw = hid != null ? hid.Value.GetRawText() : raw;
+                            }
+                            data = raw;
+                            break;
+                        }
+                    case "extract_links":
+                        {
+                            var j = await JsJson("(function(){var out=[],seen={};var as=document.querySelectorAll('a[href]');for(var i=0;i<as.length&&out.length<60;i++){var a=as[i];if(a.offsetParent===null)continue;var h=a.href;if(!h||seen[h]||h.indexOf('javascript:')===0)continue;seen[h]=1;var t=(a.innerText||a.getAttribute('aria-label')||'').replace(/\\s+/g,' ').trim().slice(0,80);out.push({text:t,url:h})}return JSON.stringify({count:out.length,links:out})})()");
+                            data = j != null ? j.Value.GetRawText() : "{}";
+                            break;
+                        }
                     case "scroll":
                         {
                             int dy = args.TryGetProperty("dy", out var dyEl) && dyEl.ValueKind == JsonValueKind.Number ? dyEl.GetInt32() : 600;
@@ -1017,7 +1118,16 @@ namespace Nova
                             using (var ms = new MemoryStream())
                             {
                                 await _content.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, ms);
-                                data = "{\"ok\":true,\"image\":\"data:image/png;base64," + Convert.ToBase64String(ms.ToArray()) + "\"}";
+                                byte[] png = ms.ToArray();
+                                string saved = "";
+                                try
+                                {
+                                    string dir = DownloadsDir();
+                                    saved = Path.Combine(dir, "nova-screenshot-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".png");
+                                    File.WriteAllBytes(saved, png);
+                                }
+                                catch { }
+                                data = "{\"ok\":true,\"saved\":" + JsonSerializer.Serialize(saved) + ",\"image\":\"data:image/png;base64," + Convert.ToBase64String(png) + "\"}";
                             }
                             break;
                         }
