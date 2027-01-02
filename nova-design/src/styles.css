@@ -135,3 +135,10 @@ body {
 @keyframes bar-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .bar-grow { transform-origin: left center; animation: bar-grow 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
 @media (prefers-reduced-motion: reduce) { .bar-grow { animation: none; } }
+
+/* Refresh button: icon turns once with a springy ease, plus a sweeping ring */
+@keyframes reload-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.reload-spin { animation: reload-spin 0.72s cubic-bezier(0.34, 1.25, 0.64, 1) both; }
+@keyframes reload-arc { from { stroke-dashoffset: 107; opacity: 1; } 70% { opacity: 1; } to { stroke-dashoffset: 0; opacity: 0; } }
+.reload-arc { stroke-dashoffset: 107; animation: reload-arc 0.72s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@media (prefers-reduced-motion: reduce) { .reload-spin, .reload-arc { animation: none; } }
