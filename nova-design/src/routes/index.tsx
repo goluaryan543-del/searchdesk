@@ -1262,7 +1262,7 @@ function Home() {
                 </div>
               ) : null}
 
-              <div className="anim-pop relative mt-10 w-full max-w-[620px] overflow-hidden rounded-[28px] border border-white/30 bg-white/15 text-white shadow-[0_18px_50px_rgba(0,0,0,0.3)] backdrop-blur-2xl">
+              <div className="anim-pop relative mt-10 w-full max-w-[620px] overflow-hidden rounded-[28px] border border-white/30 bg-black/30 text-white shadow-[0_18px_50px_rgba(0,0,0,0.3)] backdrop-blur-2xl">
                 <div aria-hidden className="pointer-events-none absolute -top-24 -right-20 size-56 rounded-full bg-emerald-400/25 blur-3xl" />
                 <div className="relative p-6">
                   <div className="flex items-center justify-between">
