@@ -983,7 +983,7 @@ function Home() {
             e.preventDefault()
             go(addr)
           }}
-          className="mx-1 flex h-10 min-w-0 flex-1 items-center gap-3 rounded-lg px-3.5" style={{ background: T.omni }}
+          className="mx-auto my-1 flex h-12 min-w-0 max-w-[720px] flex-1 items-center gap-3 rounded-full px-5 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.05)] transition-shadow duration-200 focus-within:shadow-[inset_0_0_0_1.5px_rgba(0,0,0,0.25)]" style={{ background: T.omni }}
         >
           <Search className="size-5 shrink-0" />
           <input
@@ -1001,7 +1001,7 @@ function Home() {
             className="min-w-0 flex-1 bg-transparent text-[17px] outline-none select-text placeholder:text-[#3d3d3d]"
           />
           <span className="relative shrink-0">
-            <button type="button" aria-label="Zoom" title="Zoom" aria-expanded={zoomOpen} onClick={() => setZoomOpen((o) => !o)} className={`grid h-8 min-w-8 shrink-0 place-items-center rounded-lg px-1.5 text-[13px] font-medium transition-all duration-200 hover:bg-gray-900 hover:text-white active:scale-90 ${zoomOpen ? 'bg-gray-900 text-white' : 'text-gray-800'}`}>
+            <button type="button" aria-label="Zoom" title="Zoom" aria-expanded={zoomOpen} onClick={() => setZoomOpen((o) => !o)} className={`grid h-8 min-w-8 shrink-0 place-items-center rounded-full px-2 text-[13px] font-medium transition-all duration-200 hover:bg-gray-900 hover:text-white active:scale-90 ${zoomOpen ? 'bg-gray-900 text-white' : 'text-gray-800'}`}>
               {Math.round(zoom * 100)}%
             </button>
             {zoomOpen && (
