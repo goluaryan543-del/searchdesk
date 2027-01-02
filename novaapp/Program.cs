@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Net.Http;
 using Microsoft.Win32;
 using System.Runtime.InteropServices;
@@ -17,7 +18,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.3.6";
+        public const string Version = "1.3.7";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -37,6 +38,10 @@ namespace Nova
         private readonly WebView2 _side = new WebView2();     // a sidebar app (real site, no iframe)
         private TaskCompletionSource<bool> _sideNav;
         private bool _blockAds = true;
+        private int _adTotal;
+        private readonly Dictionary<string, int> _adSites = new Dictionary<string, int>();
+        private bool _adSubscribed;
+        private DateTime _adLastPost = DateTime.MinValue;
         [DllImport("user32.dll")]
         private static extern bool ReleaseCapture();
 
@@ -380,6 +385,9 @@ namespace Nova
                                 _pageShown = true;
                                 ApplyFrame();
                             }
+                            break;
+                        case "getProtections":
+                            PostProtections();
                             break;
                         case "blockAds":
                             _blockAds = root.TryGetProperty("on", out var baOn) && baOn.ValueKind == JsonValueKind.True;
@@ -1325,12 +1333,85 @@ namespace Nova
 })()
 """;
 
+        private static bool IsAdUrl(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return false;
+            foreach (var pat in AdPatterns)
+            {
+                string core = pat.Trim('*');
+                if (core.Length > 0 && url.IndexOf(core, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            }
+            return false;
+        }
+
+        // Har blocked ad request ko count karo (DuckDuckGo jaisa Protections Report).
+        private void SubscribeAdEvents()
+        {
+            if (_adSubscribed || _content.CoreWebView2 == null) return;
+            _adSubscribed = true;
+            try
+            {
+                var recv = _content.CoreWebView2.GetDevToolsProtocolEventReceiver("Network.requestWillBeSent");
+                recv.DevToolsProtocolEventReceived += (s, e) =>
+                {
+                    try
+                    {
+                        using (var doc = JsonDocument.Parse(e.ParameterObjectAsJson))
+                        {
+                            var root = doc.RootElement;
+                            if (!root.TryGetProperty("request", out var req)) return;
+                            string url = req.TryGetProperty("url", out var u) ? (u.GetString() ?? "") : "";
+                            string docUrl = root.TryGetProperty("documentURL", out var d) ? (d.GetString() ?? "") : "";
+                            if (!IsAdUrl(url)) return;
+                            string host = "";
+                            try { host = new Uri(docUrl).Host; } catch { }
+                            if (host.Length == 0) { try { host = new Uri(url).Host; } catch { } }
+                            if (host.StartsWith("www.")) host = host.Substring(4);
+                            _adTotal++;
+                            if (host.Length > 0)
+                            {
+                                int c;
+                                _adSites.TryGetValue(host, out c);
+                                _adSites[host] = c + 1;
+                            }
+                            if ((DateTime.UtcNow - _adLastPost).TotalMilliseconds > 600)
+                            {
+                                _adLastPost = DateTime.UtcNow;
+                                PostProtections();
+                            }
+                        }
+                    }
+                    catch { }
+                };
+            }
+            catch { }
+        }
+
+        private void PostProtections()
+        {
+            try
+            {
+                if (_chrome.CoreWebView2 == null) return;
+                var sites = _adSites.OrderByDescending(k => k.Value).Take(10)
+                    .Select(k => new { host = k.Key, count = k.Value }).ToList();
+                _chrome.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new
+                {
+                    type = "protections",
+                    total = _adTotal,
+                    sites,
+                    on = _blockAds,
+                }));
+            }
+            catch { }
+        }
+
         private async void ApplyAdBlock()
         {
             try
             {
                 if (_content.CoreWebView2 == null) return;
                 await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Network.enable", "{}");
+                SubscribeAdEvents();
                 string urls = _blockAds ? JsonSerializer.Serialize(AdPatterns) : "[]";
                 await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Network.setBlockedURLs", "{\"urls\":" + urls + "}");
             }

@@ -32,6 +32,8 @@ import {
   Lightbulb,
   Check,
   ChevronDown,
+  ChevronUp,
+  ShieldCheck,
   House,
   Plane,
   PanelTop,
@@ -174,6 +176,7 @@ function Home() {
     // Settings ka Block ads toggle host ko bhejo — host CDP se ad requests block karta hai
     // aur har page pe ad boxes chhupane wala CSS lagata hai.
     hostPost({ type: 'blockAds', on: blockAds })
+    hostPost({ type: 'getProtections' })
   }, [blockAds])
   const T = THEMES[theme]
   const [appOn, setAppOn] = useState<Record<string, boolean>>(() => Object.fromEntries(APPS.map((a) => [a.id, a.on])))
@@ -409,6 +412,9 @@ function Home() {
   const syncRef = useRef<() => void>(() => {})
   const overlayOn = useRef(false)
   const [pageShot, setPageShot] = useState<string | null>(null)
+  const [prot, setProt] = useState<{ total: number; sites: { host: string; count: number }[] }>({ total: 0, sites: [] })
+  const [protTab, setProtTab] = useState<'summary' | 'details'>('details')
+  const [protOpen, setProtOpen] = useState(true)
 
   useEffect(() => {
     const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
@@ -557,6 +563,11 @@ function Home() {
       const m = d as { type?: string; data?: string | null; value?: string; ok?: boolean; id?: string; path?: string; name?: string; canBack?: boolean; canFwd?: boolean; err?: string }
       if (!m) return
       if (m.type === 'pageShot') { setPageShot(typeof m.data === 'string' ? m.data : null); return }
+      if (m.type === 'protections') {
+        const pm = m as unknown as { total?: number; sites?: { host: string; count: number }[] }
+        setProt({ total: pm.total || 0, sites: pm.sites || [] })
+        return
+      }
       if (m.type === 'crawlResults') {
         const cr = m as unknown as { q?: string; kind?: string; page?: number; items?: Result[]; err?: string }
         setRes({ q: cr.q || '', kind: cr.kind || 'web', page: cr.page || 1, items: cr.items || [], loading: false, error: cr.err || undefined })
@@ -1139,6 +1150,56 @@ function Home() {
                   </button>
                 </div>
               ) : null}
+
+              <div className="anim-pop mt-10 w-full max-w-[620px] rounded-[26px] bg-white p-6 text-gray-900 shadow-[0_10px_40px_rgba(0,0,0,0.25)]">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <span className="grid size-7 place-items-center rounded-full bg-emerald-500 text-white">
+                      <ShieldCheck className="size-4" />
+                    </span>
+                    <h3 className="text-[19px] font-semibold">Protections Report</h3>
+                    <span className="text-gray-400">ⓘ</span>
+                  </div>
+                  <button type="button" aria-label="Collapse" onClick={() => setProtOpen((o) => !o)} className="grid size-9 place-items-center rounded-full bg-gray-100 text-gray-600 hover:bg-gray-200">
+                    <ChevronUp className={`size-5 transition-transform ${protOpen ? '' : 'rotate-180'}`} />
+                  </button>
+                </div>
+                {protOpen && (
+                  <>
+                    {prot.total > 0 ? (
+                      <>
+                        <div className="mt-3 text-[44px] leading-none font-semibold">{prot.total}</div>
+                        <div className="mt-1 text-[17px] text-gray-600">Tracking attempts blocked</div>
+                      </>
+                    ) : (
+                      <div className="mt-3 text-[17px] text-gray-600">No recent tracking activity</div>
+                    )}
+                    <div className="mt-4 flex rounded-full bg-gray-100 p-1 text-[15px]">
+                      <button type="button" onClick={() => setProtTab('summary')} className={`h-9 flex-1 rounded-full transition ${protTab === 'summary' ? 'bg-white font-medium shadow' : 'text-gray-600'}`}>Summary</button>
+                      <button type="button" onClick={() => setProtTab('details')} className={`h-9 flex-1 rounded-full transition ${protTab === 'details' ? 'bg-white font-medium shadow' : 'text-gray-600'}`}>Details</button>
+                    </div>
+                    {protTab === 'details' ? (
+                      prot.sites.length === 0 ? (
+                        <p className="mt-5 text-[15px] text-gray-500">Recently visited sites will appear here. Keep browsing to see how many trackers we block.</p>
+                      ) : (
+                        <ul className="mt-3 divide-y divide-gray-100">
+                          {prot.sites.map((sp) => (
+                            <li key={sp.host} className="flex items-center gap-3 py-3">
+                              <span className="grid size-9 place-items-center rounded-xl bg-gray-100 text-[15px] font-bold text-gray-700">{sp.host.slice(0, 1).toUpperCase()}</span>
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-[15px] font-medium">{sp.host}</div>
+                                <div className="text-[13px] text-emerald-600">✓ {sp.count} tracking attempt{sp.count === 1 ? '' : 's'} blocked</div>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )
+                    ) : (
+                      <p className="mt-5 text-[15px] text-gray-500">{blockAds ? 'Ad aur tracker requests block ho rahe hain — har page pe.' : 'Block ads setting band hai, isliye kuch block nahi ho raha.'}</p>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
 
             <button type="button" aria-label="Customize" onClick={() => say('Easy setup')} className="absolute top-[268px] right-5 hidden text-white/80 lg:block">
