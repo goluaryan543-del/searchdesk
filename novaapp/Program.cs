@@ -18,7 +18,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.7.5";
+        public const string Version = "1.7.7";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -222,6 +222,7 @@ namespace Nova
                     SendUrl();
                     ApplyAdCosmetic();
                     if (_blockTrackers) ApplyGeoOverride();
+                    ApplyPageLook();
                     try
                     {
                         if (e.IsSuccess && _content.CoreWebView2 != null)
@@ -256,10 +257,28 @@ namespace Nova
                         }
                         else
                         {
+                            LoadSettings();
                             string dir = DownloadsDir();
                             string name = Path.GetFileName(dfile);
                             if (string.IsNullOrWhiteSpace(name)) name = "download";
                             string target = Path.Combine(dir, name);
+                            if (_settings.AskSave)
+                            {
+                                using (var sf = new SaveFileDialog())
+                                {
+                                    sf.Title = "Save file as";
+                                    sf.FileName = name;
+                                    sf.InitialDirectory = dir;
+                                    if (sf.ShowDialog() != DialogResult.OK)
+                                    {
+                                        e.Cancel = true;
+                                        e.Handled = true;
+                                        return;
+                                    }
+                                    target = sf.FileName;
+                                    name = Path.GetFileName(target);
+                                }
+                            }
                             e.ResultFilePath = target;
                             e.Handled = true;
                             if (e.DownloadOperation != null) TrackDownload(e.DownloadOperation, name, target);
@@ -511,6 +530,13 @@ namespace Nova
                             long tt = U64(op.TotalBytesToReceive);
                             if (tt > 0) ent.Total = tt;
                             ent.Received = ent.Total > 0 ? ent.Total : ent.Received;
+                            try
+                            {
+                                LoadSettings();
+                                if (_settings.AutoOpen && File.Exists(path))
+                                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+                            }
+                            catch { }
                         }
                         else if (op.State == CoreWebView2DownloadState.Interrupted) ent.State = "failed";
                         PostDownloads();
@@ -599,6 +625,57 @@ namespace Nova
                                 PostChrome(new { type = "diskSpace", free = di.AvailableFreeSpace, total = di.TotalSize, used, drive = di.Name.TrimEnd('\\'), dir = dd });
                             }
                             catch { }
+                            break;
+                        case "getSettings":
+                            {
+                                LoadSettings();
+                                PostChrome(new { type = "settings", dlDir = _settings.DlDir, askSave = _settings.AskSave, autoOpen = _settings.AutoOpen, lucid = _settings.Lucid, lucidLevel = _settings.LucidLevel, forceDark = _settings.ForceDark, earlyBird = _settings.EarlyBird });
+                            }
+                            break;
+                        case "setSetting":
+                            {
+                                string k = root.TryGetProperty("key", out var kEl) ? (kEl.GetString() ?? "") : "";
+                                bool bv = root.TryGetProperty("value", out var vEl) && vEl.ValueKind == JsonValueKind.True;
+                                int iv = root.TryGetProperty("value", out var ivEl) && ivEl.ValueKind == JsonValueKind.Number ? ivEl.GetInt32() : 0;
+                                LoadSettings();
+                                if (k == "askSave") _settings.AskSave = bv;
+                                else if (k == "autoOpen") _settings.AutoOpen = bv;
+                                else if (k == "lucid") _settings.Lucid = bv;
+                                else if (k == "lucidLevel") _settings.LucidLevel = iv < 1 ? 1 : (iv > 5 ? 5 : iv);
+                                else if (k == "forceDark") _settings.ForceDark = bv;
+                                else if (k == "earlyBird") _settings.EarlyBird = bv;
+                                SaveSettings();
+                                ApplyPageLook();
+                            }
+                            break;
+                        case "pickDownloadFolder":
+                            try
+                            {
+                                using (var fbd = new FolderBrowserDialog())
+                                {
+                                    fbd.Description = "Choose where downloads are saved";
+                                    LoadSettings();
+                                    try { fbd.SelectedPath = DownloadsDir(); } catch { }
+                                    if (fbd.ShowDialog() == DialogResult.OK && !string.IsNullOrWhiteSpace(fbd.SelectedPath))
+                                    {
+                                        _settings.DlDir = fbd.SelectedPath;
+                                        SaveSettings();
+                                        PostChrome(new { type = "settings", dlDir = _settings.DlDir, askSave = _settings.AskSave, autoOpen = _settings.AutoOpen, lucid = _settings.Lucid, lucidLevel = _settings.LucidLevel, forceDark = _settings.ForceDark, earlyBird = _settings.EarlyBird });
+                                        try
+                                        {
+                                            var di = new DriveInfo(Path.GetPathRoot(fbd.SelectedPath));
+                                            long used = 0;
+                                            try { foreach (var f in Directory.GetFiles(fbd.SelectedPath)) { try { used += new FileInfo(f).Length; } catch { } } } catch { }
+                                            PostChrome(new { type = "diskSpace", free = di.AvailableFreeSpace, total = di.TotalSize, used, drive = di.Name.TrimEnd('\\'), dir = fbd.SelectedPath });
+                                        }
+                                        catch { }
+                                    }
+                                }
+                            }
+                            catch { }
+                            break;
+                        case "openDefaultApps":
+                            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:defaultapps") { UseShellExecute = true }); } catch { }
                             break;
                         case "getWallpaper":
                             PostWallpaper();
@@ -875,8 +952,85 @@ namespace Nova
         }
 
         // The real Downloads folder (it can be redirected, e.g. to OneDrive).
-        private static string DownloadsDir()
+        // Settings (downloads folder, ask-save, auto-open, lucid, force dark) - settings.json me save
+        private sealed class NvSettings
         {
+            public string DlDir { get; set; } = "";
+            public bool AskSave { get; set; }
+            public bool AutoOpen { get; set; }
+            public bool Lucid { get; set; }
+            public int LucidLevel { get; set; } = 5;
+            public bool ForceDark { get; set; }
+            public bool EarlyBird { get; set; }
+        }
+
+        private NvSettings _settings = new NvSettings();
+        private bool _settingsLoaded;
+
+        private string SettingsPath
+        {
+            get
+            {
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nova", "settings.json");
+            }
+        }
+
+        private void LoadSettings()
+        {
+            if (_settingsLoaded) return;
+            _settingsLoaded = true;
+            try
+            {
+                if (File.Exists(SettingsPath))
+                {
+                    var st = JsonSerializer.Deserialize<NvSettings>(File.ReadAllText(SettingsPath));
+                    if (st != null) _settings = st;
+                }
+            }
+            catch { }
+        }
+
+        private void SaveSettings()
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(SettingsPath);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                File.WriteAllText(SettingsPath, JsonSerializer.Serialize(_settings));
+            }
+            catch { }
+        }
+
+        // Lucid mode + force dark: page par halka CSS filter
+        private async void ApplyPageLook()
+        {
+            try
+            {
+                if (_content.CoreWebView2 == null) return;
+                LoadSettings();
+                var parts = new List<string>();
+                if (_settings.ForceDark) parts.Add("invert(1) hue-rotate(180deg)");
+                if (_settings.Lucid) parts.Add("contrast(" + (1.0 + 0.03 * Math.Max(1, _settings.LucidLevel)).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + ") saturate(" + (1.0 + 0.08 * Math.Max(1, _settings.LucidLevel)).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + ")");
+                string filter = parts.Count > 0 ? string.Join(" ", parts) : "none";
+                string js = "(function(){try{document.documentElement.style.filter=" + JsonSerializer.Serialize(filter) + ";}catch(e){}})()";
+                await _content.CoreWebView2.ExecuteScriptAsync(js);
+            }
+            catch { }
+        }
+
+        private string DownloadsDir()
+        {
+            try
+            {
+                LoadSettings();
+                string cd = (_settings.DlDir ?? "").Trim();
+                if (cd.Length > 0)
+                {
+                    Directory.CreateDirectory(cd);
+                    return cd;
+                }
+            }
+            catch { }
             try
             {
                 using (var key = Registry.CurrentUser.OpenSubKey(
