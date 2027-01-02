@@ -596,7 +596,7 @@ function Home() {
   }, [openApp, setupOpen, sideW, panelKey, railVisible])
 
   // Re-check overlays whenever one opens, closes, moves or resizes.
-  const overlayKey = [panel, setupOpen, openApp, railVisible, menuOpen, extOpen, mediaOpen, dlOpen, snapOpen, sideW, easyW, dlPos.left, dlPos.top, dlPos.width].join('|')
+  const overlayKey = [panel, setupOpen, openApp, railVisible, menuOpen, extOpen, mediaOpen, dlOpen, snapOpen, sideW, easyW, dlPos.left, dlPos.top, dlPos.width, addrMenu ? 'am' : '', zoomOpen ? 'zo' : ''].join('|')
   useEffect(() => {
     const r1 = requestAnimationFrame(() => syncRef.current())
     const t1 = setTimeout(() => syncRef.current(), 260)
@@ -982,7 +982,7 @@ function Home() {
               {Math.round(zoom * 100)}%
             </button>
             {zoomOpen && (
-              <div className="absolute top-10 right-0 z-50 flex items-center gap-1 rounded-xl border border-black/10 bg-white p-1.5 shadow-[0_10px_30px_rgba(0,0,0,0.2)]">
+              <div data-nv-overlay="zoom" className="absolute top-10 right-0 z-50 flex items-center gap-1 rounded-xl border border-black/10 bg-white p-1.5 shadow-[0_10px_30px_rgba(0,0,0,0.2)]">
                 <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => applyZoom(zoom - 0.1)} className="grid size-8 place-items-center rounded-lg text-lg hover:bg-gray-100 active:scale-90">−</button>
                 <button type="button" aria-label="Reset zoom" title="Reset zoom" onClick={() => applyZoom(1)} className="h-8 min-w-[64px] rounded-lg px-2 text-[14px] font-medium hover:bg-gray-100">{Math.round(zoom * 100)}%</button>
                 <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => applyZoom(zoom + 0.1)} className="grid size-8 place-items-center rounded-lg text-lg hover:bg-gray-100 active:scale-90">+</button>
@@ -1592,7 +1592,7 @@ function Home() {
       )}
 
       {addrMenu && (
-        <div className="fixed inset-0 z-[95]" onMouseDown={() => setAddrMenu(null)} onContextMenu={(e) => { e.preventDefault(); setAddrMenu(null) }}>
+        <div data-nv-overlay="addrMenu" className="fixed inset-0 z-[95]" onMouseDown={() => setAddrMenu(null)} onContextMenu={(e) => { e.preventDefault(); setAddrMenu(null) }}>
           <div
             role="menu"
             aria-label="Address bar menu"
