@@ -18,7 +18,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.7.0";
+        public const string Version = "1.7.1";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -400,7 +400,13 @@ namespace Nova
         private void PostHistory()
         {
             LoadHistory();
-            PostChrome(new { type = "history", items = _history });
+            // Design lowercase keys padhta hai (url/title/time) - isliye project karke bhejo
+            // (HistEntry ki properties PascalCase hain, warna design me list khali dikhti thi).
+            PostChrome(new
+            {
+                type = "history",
+                items = _history.Select(h => new { url = h.Url, title = h.Title, time = h.Time }).ToList(),
+            });
         }
 
         private void SendUrl()
