@@ -18,7 +18,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.4.4";
+        public const string Version = "1.4.5";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -43,6 +43,7 @@ namespace Nova
         private int _trackerTotal;
         private readonly Dictionary<string, int[]> _adSites = new Dictionary<string, int[]>();
         private readonly Dictionary<string, int> _adEntities = new Dictionary<string, int>();
+        private readonly Dictionary<string, string> _adEntityDomain = new Dictionary<string, string>();
         private DateTime _adLastPost = DateTime.MinValue;
         [DllImport("user32.dll")]
         private static extern bool ReleaseCapture();
@@ -1530,6 +1531,14 @@ namespace Nova
             int ec;
             _adEntities.TryGetValue(company, out ec);
             _adEntities[company] = ec + 1;
+            // company ke favicon ke liye uske blocked request ka domain yaad rakho
+            try
+            {
+                string reqHost = new Uri(url).Host;
+                if (reqHost.StartsWith("www.")) reqHost = reqHost.Substring(4);
+                if (reqHost.Length > 0 && !_adEntityDomain.ContainsKey(company)) _adEntityDomain[company] = reqHost;
+            }
+            catch { }
             ScheduleProtectionsPost();
         }
 
@@ -1560,7 +1569,12 @@ namespace Nova
                 var sites = _adSites.OrderByDescending(k => k.Value[0] + k.Value[1]).Take(10)
                     .Select(k => new { host = k.Key, ads = k.Value[0], trackers = k.Value[1], count = k.Value[0] + k.Value[1] }).ToList();
                 var entities = _adEntities.OrderByDescending(k => k.Value).Take(10)
-                    .Select(k => new { name = k.Key, count = k.Value }).ToList();
+                    .Select(k => new
+                    {
+                        name = k.Key,
+                        count = k.Value,
+                        domain = _adEntityDomain.TryGetValue(k.Key, out var d) ? d : "",
+                    }).ToList();
                 _chrome.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new
                 {
                     type = "protections",

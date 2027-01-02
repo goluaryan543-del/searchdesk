@@ -432,7 +432,7 @@ function Home() {
   const syncRef = useRef<() => void>(() => {})
   const overlayOn = useRef(false)
   const [pageShot, setPageShot] = useState<string | null>(null)
-  const [prot, setProt] = useState<{ total: number; ads: number; trackers: number; sites: { host: string; ads: number; trackers: number; count: number }[]; entities: { name: string; count: number }[] }>({ total: 0, ads: 0, trackers: 0, sites: [], entities: [] })
+  const [prot, setProt] = useState<{ total: number; ads: number; trackers: number; sites: { host: string; ads: number; trackers: number; count: number }[]; entities: { name: string; count: number; domain?: string }[] }>({ total: 0, ads: 0, trackers: 0, sites: [], entities: [] })
   const [protTab, setProtTab] = useState<'summary' | 'details'>('details')
   const [protOpen, setProtOpen] = useState(true)
 
@@ -585,7 +585,7 @@ function Home() {
       if (m.type === 'pageShot') { setPageShot(typeof m.data === 'string' ? m.data : null); return }
       if (m.type === 'zoom' && typeof (m as unknown as { value?: number }).value === 'number') { setZoom((m as unknown as { value: number }).value); return }
       if (m.type === 'protections') {
-        const pm = m as unknown as { total?: number; ads?: number; trackers?: number; sites?: { host: string; ads: number; trackers: number; count: number }[]; entities?: { name: string; count: number }[] }
+        const pm = m as unknown as { total?: number; ads?: number; trackers?: number; sites?: { host: string; ads: number; trackers: number; count: number }[]; entities?: { name: string; count: number; domain?: string }[] }
         setProt({ total: pm.total || 0, ads: pm.ads || 0, trackers: pm.trackers || 0, sites: pm.sites || [], entities: pm.entities || [] })
         return
       }
@@ -1219,14 +1219,18 @@ function Home() {
                       prot.sites.length === 0 ? (
                         <p className="mt-5 text-[15px] text-gray-500">Recently visited sites will appear here. Keep browsing to see how many trackers we block.</p>
                       ) : (
-                        <ul className="mt-3 divide-y divide-gray-100">
-                          {prot.sites.map((sp) => (
-                            <li key={sp.host} className="flex items-center gap-3 py-3">
-                              <span className="grid size-9 place-items-center rounded-xl bg-gray-100 text-[15px] font-bold text-gray-700">{sp.host.slice(0, 1).toUpperCase()}</span>
+                        <ul className="mt-4 space-y-2">
+                          {prot.sites.map((sp, i) => (
+                            <li key={sp.host} className="row-in flex items-center gap-3 rounded-2xl bg-gray-50 px-3 py-2.5" style={{ animationDelay: `${i * 40}ms` }}>
+                              <Favicon domain={sp.host} label={sp.host} />
                               <div className="min-w-0 flex-1">
-                                <div className="truncate text-[15px] font-medium">{sp.host}</div>
-                                <div className="text-[13px] text-emerald-600">✓ {sp.count} blocked{sp.ads > 0 ? ` · ${sp.ads} ads` : ''}{sp.trackers > 0 ? ` · ${sp.trackers} trackers` : ''}</div>
+                                <div className="truncate text-[15px] font-semibold text-gray-900">{sp.host}</div>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-gray-500">
+                                  {sp.ads > 0 && <span className="rounded-full bg-white px-2 py-0.5">{sp.ads} ads</span>}
+                                  {sp.trackers > 0 && <span className="rounded-full bg-white px-2 py-0.5">{sp.trackers} trackers</span>}
+                                </div>
                               </div>
+                              <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[13px] font-semibold text-emerald-700">{sp.count} blocked</span>
                             </li>
                           ))}
                         </ul>
@@ -1235,17 +1239,21 @@ function Home() {
                       <p className="mt-5 text-[15px] text-gray-500">{blockAds || blockTrackers ? 'Abhi tak kuch block nahi hua. Koi site kholo — ad/tracker requests yahan company ke naam se dikhengi.' : 'Block ads aur Block trackers dono band hain, isliye kuch block nahi ho raha.'}</p>
                     ) : (
                       <>
-                        <ul className="mt-4 space-y-3">
+                        <ul className="mt-4 space-y-2">
                           {prot.entities.map((en, i) => {
                             const max = Math.max(1, prot.entities[0]?.count || 1)
                             return (
-                              <li key={en.name} className="row-in flex items-center gap-3" style={{ animationDelay: `${i * 40}ms` }}>
-                                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-gray-100 text-[13px] font-bold text-gray-700">{en.name.slice(0, 1).toUpperCase()}</span>
-                                <span className="w-[120px] shrink-0 truncate text-[15px] font-medium">{en.name}</span>
-                                <span className="w-6 shrink-0 text-right text-[15px] text-gray-700">{en.count}</span>
-                                <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-gray-200">
-                                  <span className="block h-full rounded-full bg-emerald-500" style={{ width: `${Math.max(8, Math.round((en.count / max) * 100))}%` }} />
-                                </span>
+                              <li key={en.name} className="row-in flex items-center gap-3 rounded-2xl bg-gray-50 px-3 py-2.5" style={{ animationDelay: `${i * 40}ms` }}>
+                                <Favicon domain={en.domain || en.name} label={en.name} />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-2">
+                                    <span className="truncate text-[15px] font-semibold text-gray-900">{en.name}</span>
+                                    <span className="ml-auto shrink-0 text-[14px] font-semibold text-gray-700">{en.count}</span>
+                                  </div>
+                                  <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-gray-200">
+                                    <span className="block h-full rounded-full bg-emerald-500" style={{ width: `${Math.max(8, Math.round((en.count / max) * 100))}%` }} />
+                                  </span>
+                                </div>
                               </li>
                             )
                           })}
@@ -1552,6 +1560,25 @@ function ToolBtn({ label, children, onClick, dim, small, className = '' }: { lab
       {children}
     </button>
   )
+}
+
+// Company/site ka asli logo (favicon); na mile to letter avatar
+function Favicon({ domain, label, size = 'size-9' }: { domain?: string; label: string; size?: string }) {
+  const [bad, setBad] = useState(false)
+  if (domain && !bad) {
+    return (
+      <span className={`grid ${size} shrink-0 place-items-center overflow-hidden rounded-[10px] border border-gray-200 bg-white`}>
+        <img
+          src={`https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(domain)}`}
+          alt=""
+          draggable={false}
+          onError={() => setBad(true)}
+          className="size-[60%] object-contain"
+        />
+      </span>
+    )
+  }
+  return <span className={`grid ${size} shrink-0 place-items-center rounded-[10px] bg-gray-100 text-[14px] font-bold text-gray-600`}>{label.slice(0, 1).toUpperCase()}</span>
 }
 
 function TabIcon({ tab }: { tab: Tab }) {
