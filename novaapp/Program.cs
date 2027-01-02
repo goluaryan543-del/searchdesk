@@ -18,7 +18,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.6.9";
+        public const string Version = "1.7.0";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -204,6 +204,19 @@ namespace Nova
                     }
                     catch { }
                 };
+                _content.CoreWebView2.DocumentTitleChanged += (s, e) =>
+                {
+                    try
+                    {
+                        string u = _content.CoreWebView2.Source ?? "";
+                        string t = _content.CoreWebView2.DocumentTitle ?? "";
+                        if (string.IsNullOrWhiteSpace(u) || string.IsNullOrWhiteSpace(t)) return;
+                        LoadHistory();
+                        var first = _history.Count > 0 ? _history[0] : null;
+                        if (first != null && first.Url == u && first.Title != t) { first.Title = t; SaveHistory(); PostChrome(new { type = "historyChanged" }); }
+                    }
+                    catch { }
+                };
                 _content.CoreWebView2.NavigationCompleted += (s, e) =>
                 {
                     SendUrl();
@@ -379,6 +392,7 @@ namespace Nova
                 _history.Insert(0, new HistEntry { Url = u, Title = string.IsNullOrWhiteSpace(title) ? u : title, Time = now });
                 if (_history.Count > 600) _history.RemoveRange(600, _history.Count - 600);
                 SaveHistory();
+                PostChrome(new { type = "historyChanged" });
             }
             catch { }
         }
@@ -451,10 +465,14 @@ namespace Nova
                             PostHistory();
                             break;
                         case "clearHistory":
-                            LoadHistory();
-                            _history.Clear();
-                            SaveHistory();
-                            PostHistory();
+                            {
+                                long since = root.TryGetProperty("since", out var sinceEl) && sinceEl.ValueKind == JsonValueKind.Number ? sinceEl.GetInt64() : 0;
+                                LoadHistory();
+                                if (since > 0) _history.RemoveAll(h => h.Time >= since);
+                                else _history.Clear();
+                                SaveHistory();
+                                PostHistory();
+                            }
                             break;
                         case "deleteHistory":
                             {

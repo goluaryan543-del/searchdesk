@@ -243,6 +243,8 @@ function Home() {
   const [histSel, setHistSel] = useState<Record<string, boolean>>({})
   const [recentClosed, setRecentClosed] = useState<{ url: string; title: string; time: number }[]>([])
   const [histAll, setHistAll] = useState(false)
+  const openAppRef = useRef<string | null>(null)
+  const [histClearOpen, setHistClearOpen] = useState(false)
   const [engine, setEngine] = useState<'crawl' | 'google' | 'bing' | 'ai'>('google')
   const [snapOpen, setSnapOpen] = useState(false)
   const [mediaOpen, setMediaOpen] = useState(false)
@@ -502,6 +504,7 @@ function Home() {
   goRef.current = go
   zoomRef.current = zoom
   applyZoomRef.current = applyZoom
+  openAppRef.current = openApp
   const frameRef = useRef<HTMLDivElement>(null)
   const syncRef = useRef<() => void>(() => {})
   const overlayOn = useRef(false)
@@ -661,6 +664,7 @@ function Home() {
       if (typeof d === 'string') { try { d = JSON.parse(d) } catch { return } }
       const m = d as { type?: string; data?: string | null; value?: string; ok?: boolean; id?: string; path?: string; name?: string; canBack?: boolean; canFwd?: boolean; err?: string }
       if (!m) return
+      if (m.type === 'historyChanged') { if (openAppRef.current === 'tool:history') hostPost({ type: 'getHistory' }); return }
       if (m.type === 'history') {
         const hm = m as unknown as { items?: { url?: string; title?: string; time?: number }[] }
         setHistItems((hm.items || []).filter((h) => h && h.url).map((h) => ({ url: h.url || '', title: h.title || h.url || '', time: h.time || 0 })))
@@ -1193,7 +1197,7 @@ function Home() {
             <ResizeHandle side="right" onStart={(e) => startResize(e, sideW, setSideW, 1)} />
             <div className="grid h-[52px] shrink-0 grid-cols-[auto_auto_1fr_auto_auto] items-center gap-1 border-b border-gray-100 px-2.5">
               <span aria-hidden className="grid size-7 cursor-grab place-items-center text-gray-400"><EllipsisVertical className="size-4" /></span>
-              <button type="button" aria-label="Reload" onClick={() => { if (app && hasHost) hostPost({ type: 'sideReload' }); setPanelKey((k) => k + 1) }} className="hdr-btn grid size-8 place-items-center rounded-lg text-gray-800"><RotateCw className="size-[18px]" /></button>
+              <button type="button" aria-label="Reload" onClick={() => { if (app && hasHost) hostPost({ type: 'sideReload' }); if (tool?.id === 'history') hostPost({ type: 'getHistory' }); setPanelKey((k) => k + 1) }} className="hdr-btn grid size-8 place-items-center rounded-lg text-gray-800"><RotateCw className="size-[18px]" /></button>
               <div className="flex min-w-0 items-center justify-center gap-2 px-2 text-[16px] text-gray-900">
                 <Lock className="size-4 shrink-0" />
                 <span className="truncate">{title}</span>
@@ -1253,7 +1257,7 @@ function Home() {
                         <History className="size-5 text-gray-700" />
                         <h2 className="text-[18px] font-semibold text-gray-900">History</h2>
                       </div>
-                      <button type="button" onClick={() => { setHistItems([]); setHistSel({}); setRecentClosed([]); hostPost({ type: 'clearHistory' }) }} className="shrink-0 rounded-full bg-gray-100 px-3 py-1.5 text-[12px] font-medium text-gray-700 transition hover:bg-gray-200 active:scale-95">Delete browsing data...</button>
+                      <button type="button" onClick={() => setHistClearOpen(true)} className="shrink-0 rounded-full bg-gray-100 px-3 py-1.5 text-[12px] font-medium text-gray-700 transition hover:bg-gray-200 active:scale-95">Delete browsing data...</button>
                     </div>
                     <label className="flex items-center gap-2 rounded-full border border-gray-300 bg-white px-3 py-2 transition focus-within:border-gray-500">
                       <Search className="size-4 shrink-0 text-gray-500" />
@@ -1305,6 +1309,42 @@ function Home() {
                     ))}
                     {shown.length > cap && !histAll && (
                       <button type="button" onClick={() => setHistAll(true)} className="self-center text-[12.5px] font-medium text-gray-700 underline underline-offset-2 hover:text-gray-900">Show more</button>
+                    )}
+                    {histClearOpen && (
+                      <div className="fixed inset-0 z-[95] grid place-items-center bg-black/40 p-4" onClick={() => setHistClearOpen(false)}>
+                        <div onClick={(e) => e.stopPropagation()} className="anim-pop w-full max-w-[380px] rounded-2xl bg-white p-5 text-gray-900 shadow-[0_20px_60px_rgba(0,0,0,0.35)]">
+                          <h3 className="text-[19px] font-semibold">Delete browsing data</h3>
+                          <p className="mt-1 text-[13px] text-gray-500">Choose how much history to remove.</p>
+                          <div className="mt-4 flex flex-col gap-1.5">
+                            {[
+                              { label: 'Last hour', ms: 3600000 },
+                              { label: 'Last 24 hours', ms: 86400000 },
+                              { label: 'Last 7 days', ms: 604800000 },
+                              { label: 'All time', ms: 0 },
+                            ].map((o) => (
+                              <button
+                                key={o.label}
+                                type="button"
+                                onClick={() => {
+                                  const since = o.ms ? Date.now() - o.ms : 0
+                                  if (o.ms) setHistItems((l) => l.filter((h) => h.time < since))
+                                  else setHistItems([])
+                                  setHistSel({})
+                                  if (!o.ms) setRecentClosed([])
+                                  hostPost({ type: 'clearHistory', since })
+                                  setHistClearOpen(false)
+                                  say(o.ms ? `History deleted: ${o.label.toLowerCase()}` : 'Browsing data cleared')
+                                }}
+                                className="flex items-center justify-between rounded-xl bg-gray-50 px-3.5 py-2.5 text-left text-[14px] font-medium transition hover:bg-gray-100 active:scale-[0.99]"
+                              >
+                                <span>{o.label}</span>
+                                <ChevronDown className="size-4 -rotate-90 text-gray-400" />
+                              </button>
+                            ))}
+                          </div>
+                          <button type="button" onClick={() => setHistClearOpen(false)} className="mt-4 h-10 w-full rounded-xl bg-gray-100 text-[14px] font-medium text-gray-700 transition hover:bg-gray-200">Cancel</button>
+                        </div>
+                      </div>
                     )}
                   </div>
                 )
