@@ -32,7 +32,7 @@ export function AiPanel({ open, onClose, accent, soft, say }: { open: boolean; o
   const [settings, setSettings] = useState(false)
   const [account, setAccount] = useState('')
   const [token, setToken] = useState('')
-  const [model, setModel] = useState('@cf/meta/llama-3.1-8b-instruct')
+  const [model, setModel] = useState('@cf/zai-org/glm-4.7-flash')
   const [hasKey, setHasKey] = useState(false)
   const [testMsg, setTestMsg] = useState('')
   const end = useRef<HTMLDivElement>(null)
@@ -169,7 +169,7 @@ export function AiPanel({ open, onClose, accent, soft, say }: { open: boolean; o
             <p className="mb-2 font-medium">Cloudflare Workers AI</p>
             <input value={account} onChange={(e) => setAccount(e.target.value)} placeholder="Account ID" aria-label="Cloudflare account ID" className="mb-2 h-9 w-full rounded-lg bg-white px-2.5 text-[13px] outline-none select-text" />
             <input value={token} onChange={(e) => setToken(e.target.value)} type="password" placeholder={hasKey ? 'API token set (naya daalne ke liye type karo)' : 'API token'} aria-label="Cloudflare API token" className="mb-2 h-9 w-full rounded-lg bg-white px-2.5 text-[13px] outline-none select-text" />
-            <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="@cf/meta/llama-3.1-8b-instruct" aria-label="Model" className="mb-2 h-9 w-full rounded-lg bg-white px-2.5 text-[13px] outline-none select-text" />
+            <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="@cf/zai-org/glm-4.7-flash" aria-label="Model" className="mb-2 h-9 w-full rounded-lg bg-white px-2.5 text-[13px] outline-none select-text" />
             <div className="flex items-center justify-between">
               <span className={hasKey ? 'text-emerald-600' : 'text-amber-600'}>{hasKey ? 'Key saved' : 'Key nahi hai'}</span>
               <div className="flex items-center gap-2">

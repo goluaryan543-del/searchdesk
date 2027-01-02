@@ -16,7 +16,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.1.1";
+        public const string Version = "1.1.2";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -56,7 +56,7 @@ namespace Nova
         private string _sideUrl = "";
         private string _aiAccount = "";
         private string _aiToken = "";
-        private string _aiModel = "@cf/meta/llama-3.1-8b-instruct";
+        private string _aiModel = "@cf/zai-org/glm-4.7-flash";
 
         public MainForm()
         {
@@ -682,6 +682,20 @@ namespace Nova
             }
         }
 
+        private const string DefaultAiModel = "@cf/zai-org/glm-4.7-flash";
+
+        private static bool IsDeadModel(string model)
+        {
+            if (string.IsNullOrWhiteSpace(model)) return true;
+            string m = model.Trim().ToLowerInvariant();
+            return m == "@cf/meta/llama-3.1-8b-instruct"
+                || m == "@cf/meta/llama-3.1-8b-instruct-fp8"
+                || m == "@cf/meta/llama-3.2-1b-instruct"
+                || m == "@cf/qwen/qwq-32b"
+                || m == "@cf/qwen/qwen3-30b-a3b-fp8"
+                || m == "@cf/meta-llama/llama-2-7b-chat-hf-lora";
+        }
+
         private void LoadAiConfig()
         {
             try
@@ -693,6 +707,12 @@ namespace Nova
                     if (r.TryGetProperty("account", out var a) && a.ValueKind == JsonValueKind.String) _aiAccount = a.GetString() ?? "";
                     if (r.TryGetProperty("token", out var t) && t.ValueKind == JsonValueKind.String) _aiToken = t.GetString() ?? "";
                     if (r.TryGetProperty("model", out var m) && m.ValueKind == JsonValueKind.String && (m.GetString() ?? "").Length > 0) _aiModel = m.GetString();
+                }
+                // Models Cloudflare has retired (they answer HTTP 410): move to the new default.
+                if (IsDeadModel(_aiModel))
+                {
+                    _aiModel = DefaultAiModel;
+                    SaveAiConfig();
                 }
             }
             catch { }
@@ -736,7 +756,9 @@ namespace Nova
                                 int sc = (int)res.StatusCode;
                                 string hint = sc == 401 || sc == 403
                                     ? "401 — token galat ya Workers AI permission nahi (API token me permission: Account > Workers AI > Edit)."
-                                    : (sc == 404 ? "404 — Account ID galat hai." : "Cloudflare " + sc + ": " + Trunc(text, 200));
+                                    : (sc == 404 ? "404 — Account ID galat hai."
+                                    : (sc == 410 ? "410 — ye model band ho gaya hai, settings me @cf/zai-org/glm-4.7-flash daalo."
+                                    : "Cloudflare " + sc + ": " + Trunc(text, 200)));
                                 PostChrome(new { type = "aiTest", id, ok = false, err = hint });
                                 return;
                             }
@@ -779,7 +801,9 @@ namespace Nova
                                 int sc = (int)res.StatusCode;
                                 string hint = sc == 401 || sc == 403
                                     ? "Token galat hai ya usme Workers AI permission nahi hai. Cloudflare me API token banao: permission = Account > Workers AI > Edit (ya Read), aur wahi Account ID daalo jiska token hai."
-                                    : (sc == 404 ? "Account ID galat lag raha hai (404)." : "Cloudflare " + sc + ": " + Trunc(text, 200));
+                                    : (sc == 404 ? "Account ID galat lag raha hai (404)."
+                                    : (sc == 410 ? "Ye model Cloudflare ne band kar diya hai (410). Settings me model badlo: @cf/zai-org/glm-4.7-flash"
+                                    : "Cloudflare " + sc + ": " + Trunc(text, 200)));
                                 PostChrome(new { type = "aiAnswer", id, ok = false, err = hint });
                                 return;
                             }
