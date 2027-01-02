@@ -18,7 +18,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.7.4";
+        public const string Version = "1.7.5";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -399,6 +399,33 @@ namespace Nova
             catch { }
         }
 
+        private string WallpaperPath
+        {
+            get
+            {
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nova", "wallpaper.txt");
+            }
+        }
+
+        private void PostWallpaper()
+        {
+            try
+            {
+                string p = "";
+                try { if (File.Exists(WallpaperPath)) p = File.ReadAllText(WallpaperPath).Trim(); } catch { }
+                if (p.Length == 0 || !File.Exists(p)) { PostChrome(new { type = "wallpaper", data = (string)null, kind = "", name = "" }); return; }
+                var fi = new FileInfo(p);
+                if (fi.Length > 60L * 1024 * 1024) { PostChrome(new { type = "wallpaper", data = (string)null, kind = "", name = "" }); return; }
+                string ext = Path.GetExtension(p).ToLowerInvariant();
+                string mime = ext == ".png" ? "image/png" : ext == ".gif" ? "image/gif" : ext == ".webp" ? "image/webp" : ext == ".bmp" ? "image/bmp"
+                    : ext == ".mp4" ? "video/mp4" : ext == ".webm" ? "video/webm" : ext == ".mov" ? "video/quicktime" : "image/jpeg";
+                string kind = mime.StartsWith("video") ? "video" : "image";
+                string data = "data:" + mime + ";base64," + Convert.ToBase64String(File.ReadAllBytes(p));
+                PostChrome(new { type = "wallpaper", data, kind, name = Path.GetFileName(p) });
+            }
+            catch { }
+        }
+
         private void PostHistory()
         {
             LoadHistory();
@@ -572,6 +599,30 @@ namespace Nova
                                 PostChrome(new { type = "diskSpace", free = di.AvailableFreeSpace, total = di.TotalSize, used, drive = di.Name.TrimEnd('\\'), dir = dd });
                             }
                             catch { }
+                            break;
+                        case "getWallpaper":
+                            PostWallpaper();
+                            break;
+                        case "pickWallpaper":
+                            try
+                            {
+                                using (var wdlg = new OpenFileDialog())
+                                {
+                                    wdlg.Title = "Choose a wallpaper";
+                                    wdlg.Filter = "Images and videos|*.jpg;*.jpeg;*.png;*.webp;*.gif;*.bmp;*.mp4;*.webm;*.mov|Images|*.jpg;*.jpeg;*.png;*.webp;*.gif;*.bmp|Videos|*.mp4;*.webm;*.mov|All files|*.*";
+                                    wdlg.CheckFileExists = true;
+                                    if (wdlg.ShowDialog() == DialogResult.OK)
+                                    {
+                                        try { Directory.CreateDirectory(Path.GetDirectoryName(WallpaperPath)); File.WriteAllText(WallpaperPath, wdlg.FileName); } catch { }
+                                        PostWallpaper();
+                                    }
+                                }
+                            }
+                            catch { }
+                            break;
+                        case "clearWallpaper":
+                            try { if (File.Exists(WallpaperPath)) File.Delete(WallpaperPath); } catch { }
+                            PostChrome(new { type = "wallpaper", data = (string)null, kind = "", name = "" });
                             break;
                         case "getDownloads":
                             PostDownloads();

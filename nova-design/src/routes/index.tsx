@@ -306,6 +306,7 @@ function Home() {
   const [downloads, setDownloads] = useState<{ id: number; name: string; state: string; received: number; total: number; path?: string; time: number }[]>([])
   const [disk, setDisk] = useState<{ free: number; total: number; used: number; drive: string; dir?: string } | null>(null)
   const [setTab, setSetTab] = useState('downloads')
+  const [customWall, setCustomWall] = useState<{ data: string; kind: string; name?: string } | null>(null)
   const [dlAskSave, setDlAskSave] = useState(false)
   const [dlShowDone, setDlShowDone] = useState(true)
   const sideRef = useRef<HTMLDivElement>(null)
@@ -625,6 +626,9 @@ function Home() {
     }
   }, [])
 
+  // Saved custom wallpaper (gallery se chuni hui image/video) load karo
+  useEffect(() => { hostPost({ type: 'getWallpaper' }) }, [])
+
   // History panel khulte hi host se asli history maango
   useEffect(() => {
     if (openApp === 'tool:history') hostPost({ type: 'getHistory' })
@@ -700,6 +704,11 @@ function Home() {
       if (typeof d === 'string') { try { d = JSON.parse(d) } catch { return } }
       const m = d as { type?: string; data?: string | null; value?: string; ok?: boolean; id?: string; path?: string; name?: string; canBack?: boolean; canFwd?: boolean; err?: string }
       if (!m) return
+      if (m.type === 'wallpaper') {
+        const wm = m as unknown as { data?: string | null; kind?: string; name?: string }
+        setCustomWall(wm && typeof wm.data === 'string' && wm.data ? { data: wm.data, kind: wm.kind || 'image', name: wm.name || '' } : null)
+        return
+      }
       if (m.type === 'downloads') {
         const dm = m as unknown as { items?: { id?: number; name?: string; state?: string; received?: number; total?: number; path?: string; time?: number }[] }
         setDownloads((dm.items || []).map((x, i) => ({ id: x.id || i, name: x.name || 'download', state: x.state || 'done', received: x.received || 0, total: x.total || 0, path: x.path || '', time: x.time || Date.now() })))
@@ -1413,7 +1422,10 @@ function Home() {
         </div>
       )}
 
-      <div ref={frameRef} className="@container relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-cover bg-center" style={{ backgroundImage: isDial ? (theme === 'classic' ? T.walls[wall] : `url(${T.walls[wall]})`) : undefined, backgroundColor: isDial ? undefined : forceDark ? '#15151a' : '#ffffff' }}>
+      <div ref={frameRef} className="@container relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-cover bg-center" style={{ backgroundImage: isDial ? (customWall && customWall.kind === 'image' ? `url(${customWall.data})` : theme === 'classic' ? T.walls[wall] : `url(${T.walls[wall]})`) : undefined, backgroundColor: isDial ? undefined : forceDark ? '#15151a' : '#ffffff' }}>
+        {isDial && customWall && customWall.kind === 'video' && (
+          <video src={customWall.data} autoPlay loop muted playsInline className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
+        )}
         {pageShot && !isDial && (
           <img
             src={pageShot}
@@ -1430,7 +1442,7 @@ function Home() {
         )}
         {isDial ? (
           <>
-            <div className="mx-auto flex w-full max-w-[1320px] flex-col items-center px-5 pt-16 pb-10 sm:pt-[170px]" style={{ zoom }}>
+            <div className="relative z-10 mx-auto flex w-full max-w-[1320px] flex-col items-center px-5 pt-16 pb-10 sm:pt-[170px]" style={{ zoom }}>
               <div className="anim-pop flex w-full flex-col items-center">
                 <div role="tablist" aria-label="Search engine" className="relative mb-6 flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full border border-white/30 bg-black/25 p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.25)] backdrop-blur-xl">
                   <span aria-hidden className="absolute top-1.5 bottom-1.5 rounded-full bg-white shadow-[0_2px_10px_rgba(0,0,0,0.25)] transition-[left,width] duration-[380ms] ease-[cubic-bezier(0.34,1.3,0.5,1)]" style={{ left: ind.left, width: ind.width }} />
@@ -1799,15 +1811,16 @@ function Home() {
                     <p className="mt-1.5 text-[14px] text-[#444746]">Pick a theme and a wallpaper for your start page.</p>
                   </div>
                   <section className="rounded-lg border border-[#e3e3e3] bg-white p-5 shadow-sm">
-                    <h3 className="text-[15px] font-medium">Themes</h3>
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="text-[15px] font-medium">Themes</h3>
+                      <button type="button" onClick={() => hostPost({ type: 'pickWallpaper' })} className="h-9 rounded-full border border-[#c4c7c5] bg-white px-4 text-[13px] font-medium text-[#0b57d0] transition hover:bg-[#f1f3f4] active:scale-95">Open Gallery</button>
+                    </div>
                     <div className="mt-4 grid grid-cols-3 gap-3.5">
                       {(Object.keys(THEMES) as ThemeId[]).map((id) => {
                         const t = THEMES[id]
                         const on = theme === id
                         return (
-                          <button key={id} type="button" aria-pressed={on} onClick={() => applyTheme(id)} className="relative flex h-[130px] flex-col justify-between rounded-xl bg-cover bg-center p-2.5 text-left" style={{ backgroundImage: id === 'classic' ? t.thumb : `url(${t.thumb})`, boxShadow: on ? `0 0 0 3px ${T.accent}` : undefined }}>
-                            <span className="rounded-lg bg-white px-2.5 py-2 text-[15px] text-gray-900">{t.label}</span>
-                          </button>
+                          <button key={id} type="button" aria-label={t.label} title={t.label} aria-pressed={on} onClick={() => applyTheme(id)} className="relative h-[130px] rounded-xl bg-cover bg-center transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.18)]" style={{ backgroundImage: id === 'classic' ? t.thumb : `url(${t.thumb})`, boxShadow: on ? `0 0 0 3px ${T.accent}` : undefined }} />
                         )
                       })}
                     </div>
@@ -1817,8 +1830,13 @@ function Home() {
                     </div>
                   </section>
                   <section className="rounded-lg border border-[#e3e3e3] bg-white p-5 shadow-sm">
-                    <h3 className="text-[15px] font-medium">Wallpapers</h3>
-                    <p className="mt-1 text-[12.5px] text-[#444746]">{theme === 'classic' ? 'Pick a background for your Classic theme.' : 'Opera Themes have dedicated wallpapers. To add your own wallpaper, use Classic Theme.'}</p>
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="text-[15px] font-medium">Wallpapers</h3>
+                      {customWall && (
+                        <button type="button" onClick={() => { setCustomWall(null); hostPost({ type: 'clearWallpaper' }) }} className="h-8 rounded-full border border-[#c4c7c5] bg-white px-3 text-[12.5px] text-[#444746] transition hover:bg-[#f1f3f4]">Remove custom wallpaper</button>
+                      )}
+                    </div>
+                    <p className="mt-1 text-[12.5px] text-[#444746]">{customWall ? `Custom wallpaper: ${customWall.name || (customWall.kind === 'video' ? 'video' : 'image')}` : theme === 'classic' ? 'Pick a background for your Classic theme.' : 'Opera Themes have dedicated wallpapers. To add your own wallpaper, use Classic Theme.'}</p>
                     <div className="mt-4 grid grid-cols-3 gap-2.5">
                       {T.walls.map((w, i) => (
                         <button key={w} type="button" aria-label={`Wallpaper ${i + 1}`} aria-pressed={wall === i} onClick={() => applyTheme(theme, i)} className="h-[96px] rounded-lg bg-cover bg-center" style={{ backgroundImage: theme === 'classic' ? w : `url(${w})`, boxShadow: wall === i ? `0 0 0 3px ${T.accent}` : undefined }} />
