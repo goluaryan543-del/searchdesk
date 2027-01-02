@@ -16,7 +16,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.2.5";
+        public const string Version = "1.2.6";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -115,7 +115,10 @@ namespace Nova
                 var ps = _content.CoreWebView2.Settings;
                 ps.UserAgent = CleanUserAgent;
                 ps.IsStatusBarEnabled = false;
-                ps.AreDefaultContextMenusEnabled = false;
+                // Must stay true: WebView2 only raises ContextMenuRequested when the default
+                // context menu is allowed. Our handler sets e.Handled = true, so the browser
+                // menu never shows — only our own Chrome-style menu does.
+                ps.AreDefaultContextMenusEnabled = true;
                 _content.CoreWebView2.NewWindowRequested += (s, e) =>
                 {
                     e.Handled = true;
