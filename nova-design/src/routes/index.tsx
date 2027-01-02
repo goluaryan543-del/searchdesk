@@ -575,7 +575,13 @@ function Home() {
         const nm = (m.name && m.name.trim()) || (m.id ? 'Extension ' + m.id.slice(0, 4) : 'Extension')
         if (m.ok && m.id) {
           const id = m.id
-          setExts((l) => (l.some((x) => x.id === id) ? l : [...l, { id, name: nm, desc: 'Chrome extension saved in Downloads', color: '#4f46e5', letter: (nm[0] || 'E').toUpperCase(), pinned: true }]))
+          const xm = m as unknown as { icon?: string; version?: string; desc?: string; popup?: string; perms?: string[] }
+          setExts((l) => (l.some((x) => x.id === id) ? l : [...l, {
+            id, name: nm,
+            desc: (xm.desc && xm.desc.trim()) || ('Chrome extension' + (xm.version ? ' v' + xm.version : '')),
+            color: '#4f46e5', letter: (nm[0] || 'E').toUpperCase(), pinned: true,
+            icon: xm.icon || '', version: xm.version || '', popup: xm.popup || '', perms: xm.perms || [],
+          }]))
           setDownloads((d) => [{ id: Date.now(), name: nm + '.crx', status: 'Completed', ok: true }, ...d])
           setCrxMsg({ ok: true, text: 'Saved: ' + nm + '.crx (Downloads)' })
           say('Extension saved: ' + nm + '.crx')
@@ -598,6 +604,20 @@ function Home() {
     if (cur && cur.kind === 'page') host.postMessage(JSON.stringify({ type: 'show', url: cur.url || null }))
     else host.postMessage(JSON.stringify({ type: 'hide' }))
   }, [active, tabs])
+
+  function openExtPopup(x: { id: string; name: string; popup?: string }) {
+    if (!x.popup) { say(`${x.name}: is extension me popup page nahi hai`); return }
+    const url = `https://nova-ext/${x.id}/${x.popup.replace(/^\/+/, '')}`
+    const d = window.devicePixelRatio || 1
+    const w = Math.round(400 * d)
+    const h = Math.round(520 * d)
+    const px = Math.max(8, Math.round((window.innerWidth - 420) * d))
+    hostPost({ type: 'extPopup', url, x: px, y: Math.round(112 * d), w, h })
+    say(`${x.name} popup khul raha hai — WebView2 me extension code nahi chalta, sirf popup page dikhega`)
+  }
+  useEffect(() => {
+    (window as unknown as { __nvOpenExtPopup?: (e: { id: string; name: string; popup?: string }) => void }).__nvOpenExtPopup = openExtPopup
+  }, [])
 
   function closePageMenu() {
     setPageMenu(null)
@@ -810,7 +830,9 @@ function Home() {
         </form>
         <div className="hidden items-center gap-1.5 sm:flex">
           {exts.filter((x) => x.pinned).map((x) => (
-            <button key={x.id} type="button" title={x.name} aria-label={x.name} onClick={() => say(`${x.name} is running`)} className="anim-pop grid size-9 place-items-center rounded-lg text-sm font-bold text-white transition hover:scale-110 active:scale-90" style={{ background: x.color }}>{x.letter}</button>
+            <button key={x.id} type="button" title={x.name} aria-label={x.name} onClick={() => openExtPopup(x)} className="anim-pop grid size-9 place-items-center overflow-hidden rounded-lg text-sm font-bold text-white transition hover:scale-110 active:scale-90" style={{ background: x.icon ? 'transparent' : x.color }}>
+              {x.icon ? <img src={x.icon} alt="" className="size-7 object-contain" /> : x.letter}
+            </button>
           ))}
           <ToolBtn label="Snapshot" onClick={() => { setMenuOpen(false); setMediaOpen(false); setExtOpen(false); setSnapOpen(true) }}>
             <Camera className="size-5" />

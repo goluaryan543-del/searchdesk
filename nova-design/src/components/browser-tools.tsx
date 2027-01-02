@@ -1,6 +1,7 @@
 import html2canvas from 'html2canvas-pro'
 import {
   Cookie,
+  EllipsisVertical,
   Copy,
   Download,
   FileAudio,
@@ -108,7 +109,12 @@ export function SiteMenu({ open, onClose, anchor, accent, onSettings, say }: { o
 }
 
 /* ---------- extensions ---------- */
-export type Ext = { id: string; name: string; desc: string; color: string; letter: string; pinned: boolean }
+function ExtIcon({ x }: { x: Ext }) {
+  if (x.icon) return <img src={x.icon} alt="" className="size-10 shrink-0 rounded-xl object-contain" />
+  return <span className="grid size-10 shrink-0 place-items-center rounded-xl text-base font-bold text-white" style={{ background: x.color }}>{x.letter}</span>
+}
+
+export type Ext = { id: string; name: string; desc: string; color: string; letter: string; pinned: boolean; icon?: string; version?: string; popup?: string; perms?: string[] }
 export const INITIAL_EXTS: Ext[] = [
   { id: 'dark', name: 'Night Reader', desc: 'Dark mode for any page', color: '#1f2937', letter: 'N', pinned: true },
   { id: 'vault', name: 'Pass Vault', desc: 'Saved passwords and autofill', color: '#0ea5e9', letter: 'P', pinned: true },
@@ -117,6 +123,8 @@ export const INITIAL_EXTS: Ext[] = [
 ]
 export function ExtensionsMenu({ open, onClose, anchor, exts, setExts, accent, say, onInstall, busy, pct, msg, storeId }: { open: boolean; onClose: () => void; anchor: React.RefObject<HTMLElement | null>; exts: Ext[]; setExts: (f: (e: Ext[]) => Ext[]) => void; accent: string; say: (m: string) => void; onInstall: (link: string) => void; busy?: boolean; pct?: number; msg?: { ok: boolean; text: string } | null; storeId?: string }) {
   const [link, setLink] = useState('')
+  const [menuFor, setMenuFor] = useState<string | null>(null)
+  const [manage, setManage] = useState<Ext | null>(null)
   return (
     <Popover open={open} onClose={onClose} anchor={anchor} width={380} label="Extensions">
       <div className="mb-3 flex items-center justify-between">
@@ -170,10 +178,25 @@ export function ExtensionsMenu({ open, onClose, anchor, exts, setExts, accent, s
           <p className="text-sm text-gray-500">Installed extensions show up here.</p>
         </div>
       )}
+      {manage && (
+        <div className="mb-3 rounded-xl border border-gray-200 p-3 text-[14px] text-gray-700">
+          <div className="mb-2 flex items-center gap-3">
+            <ExtIcon x={manage} />
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-semibold text-gray-900">{manage.name}</div>
+              <div className="text-[12px] text-gray-500">v{manage.version || '1.0'} · {manage.id}</div>
+            </div>
+            <button type="button" aria-label="Close details" onClick={() => setManage(null)} className="grid size-8 place-items-center rounded-lg hover:bg-gray-100"><X className="size-4" /></button>
+          </div>
+          {manage.desc && <p className="mb-2 text-[13px] text-gray-600">{manage.desc}</p>}
+          <p className="text-[12px] text-gray-500">Permissions: {(manage.perms && manage.perms.length ? manage.perms : ['(none listed)']).join(', ')}</p>
+          <p className="mt-2 text-[12px] text-amber-700">Note: WebView2 me Chrome extension ka code nahi chalta — sirf icon, naam aur popup page dikh sakta hai.</p>
+        </div>
+      )}
       <ul className="divide-y divide-gray-100">
         {exts.map((x, i) => (
-          <li key={x.id} className="row-in flex items-center gap-3 py-3" style={{ animationDelay: `${i * 45}ms` }}>
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl text-base font-bold text-white" style={{ background: x.color }}>{x.letter}</span>
+          <li key={x.id} className="row-in relative flex items-center gap-3 py-3" style={{ animationDelay: `${i * 45}ms` }}>
+            <ExtIcon x={x} />
             <div className="min-w-0 flex-1">
               <div className="truncate text-[16px] font-medium">{x.name}</div>
               <div className="truncate text-sm text-gray-500">{x.desc}</div>
@@ -181,9 +204,39 @@ export function ExtensionsMenu({ open, onClose, anchor, exts, setExts, accent, s
             <button type="button" aria-label={x.pinned ? `Unpin ${x.name}` : `Pin ${x.name}`} title={x.pinned ? 'Unpin' : 'Pin'} onClick={() => setExts((l) => l.map((e) => (e.id === x.id ? { ...e, pinned: !e.pinned } : e)))} className="grid size-9 place-items-center rounded-lg transition hover:bg-gray-100 active:scale-90" style={x.pinned ? { color: accent } : undefined}>
               {x.pinned ? <Pin className="size-[18px] fill-current" /> : <PinOff className="size-[18px] text-gray-500" />}
             </button>
-            <button type="button" aria-label={`Remove ${x.name}`} title="Remove" onClick={() => { setExts((l) => l.filter((e) => e.id !== x.id)); say(`${x.name} removed`) }} className="grid size-9 place-items-center rounded-lg text-gray-500 transition hover:bg-red-50 hover:text-red-600 active:scale-90">
-              <Trash2 className="size-[18px]" />
+            <button type="button" aria-label={`More options for ${x.name}`} title="More options" onClick={() => setMenuFor(menuFor === x.id ? null : x.id)} className="grid size-9 place-items-center rounded-lg text-gray-600 transition hover:bg-gray-100 active:scale-90">
+              <EllipsisVertical className="size-[18px]" />
             </button>
+            {menuFor === x.id && (
+              <div role="menu" className="absolute top-12 right-0 z-20 w-[220px] overflow-hidden rounded-xl border border-black/10 bg-white py-1 text-[14px] shadow-[0_10px_30px_rgba(0,0,0,0.2)]">
+                {[
+                  { k: 'access', label: 'Page access' },
+                  { k: 'options', label: 'Options' },
+                  { k: 'remove', label: 'Remove extension' },
+                  { k: 'manage', label: 'Manage extension' },
+                  { k: 'perms', label: 'View web permissions' },
+                  { k: 'inspect', label: 'Inspect pop-up' },
+                ].map((it) => (
+                  <button
+                    key={it.k}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuFor(null)
+                      if (it.k === 'remove') { setExts((l) => l.filter((e) => e.id !== x.id)); say(`${x.name} removed`) }
+                      else if (it.k === 'manage') { setManage(x) }
+                      else if (it.k === 'perms') { say(`${x.name}: ${(x.perms && x.perms.length ? x.perms : ['no permissions listed']).join(', ')}`) }
+                      else if (it.k === 'access') { say(`${x.name}: site access — WebView2 me extension code run nahi hota`) }
+                      else if (it.k === 'options' || it.k === 'inspect') {
+                        if (x.popup) { (window as unknown as { __nvOpenExtPopup?: (e: Ext) => void }).__nvOpenExtPopup?.(x) }
+                        else say(`${x.name} me popup page nahi hai`)
+                      }
+                    }}
+                    className={`flex w-full items-center px-4 py-2 text-left hover:bg-gray-100 ${it.k === 'remove' ? 'text-red-600' : ''}`}
+                  >{it.label}</button>
+                ))}
+              </div>
+            )}
           </li>
         ))}
       </ul>

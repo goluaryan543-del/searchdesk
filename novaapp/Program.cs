@@ -16,7 +16,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.2.6";
+        public const string Version = "1.2.7";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -221,6 +221,15 @@ namespace Nova
                     catch { }
                 };
 
+                try
+                {
+                    string extRoot = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nova", "ext");
+                    Directory.CreateDirectory(extRoot);
+                    _chrome.CoreWebView2.SetVirtualHostNameToFolderMapping("nova-ext", extRoot, CoreWebView2HostResourceAccessKind.Allow);
+                    _side.CoreWebView2.SetVirtualHostNameToFolderMapping("nova-ext", extRoot, CoreWebView2HostResourceAccessKind.Allow);
+                }
+                catch { }
                 LoadAiConfig();
                 _ready = true;
             }
@@ -272,6 +281,14 @@ namespace Nova
                         case "overlay":
                             bool on = root.TryGetProperty("on", out var onEl) && onEl.ValueKind == JsonValueKind.True;
                             SetOverlay(on);
+                            break;
+                        case "extPopup":
+                            string exUrl = root.TryGetProperty("url", out var exEl) ? (exEl.GetString() ?? "") : "";
+                            ShowSideApp(exUrl,
+                                root.TryGetProperty("x", out var exx) ? exx.GetInt32() : 0,
+                                root.TryGetProperty("y", out var exy) ? exy.GetInt32() : 0,
+                                root.TryGetProperty("w", out var exw) ? exw.GetInt32() : 0,
+                                root.TryGetProperty("h", out var exh) ? exh.GetInt32() : 0);
                             break;
                         case "pageMenuClose":
                             if (_menuOpen)
@@ -504,6 +521,100 @@ namespace Nova
             return "";
         }
 
+        private sealed class ExtInfo
+        {
+            public string Name = "";
+            public string Version = "";
+            public string Desc = "";
+            public string Icon = "";
+            public string Popup = "";
+            public List<string> Perms = new List<string>();
+        }
+
+        // Unpack a downloaded CRX (zip after a small header) so we can show its real
+        // icon, name, version and popup page.
+        private ExtInfo ExtractCrx(string crxPath, string id)
+        {
+            var info = new ExtInfo();
+            byte[] bytes = File.ReadAllBytes(crxPath);
+            int idx = -1;
+            int limit = Math.Min(bytes.Length - 4, 8192);
+            for (int i = 0; i < limit; i++)
+            {
+                if (bytes[i] == 0x50 && bytes[i + 1] == 0x4B && bytes[i + 2] == 0x03 && bytes[i + 3] == 0x04) { idx = i; break; }
+            }
+            if (idx < 0) return info;
+            string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nova", "ext");
+            string dir = Path.Combine(root, string.IsNullOrEmpty(id) ? "unknown" : id);
+            try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
+            Directory.CreateDirectory(dir);
+            string manifest = "";
+            using (var ms = new MemoryStream(bytes, idx, bytes.Length - idx))
+            using (var zip = new ZipArchive(ms, ZipArchiveMode.Read))
+            {
+                foreach (var e in zip.Entries)
+                {
+                    if (string.IsNullOrEmpty(e.Name)) continue;
+                    string rel = e.FullName.Replace('\\', '/').TrimStart('/');
+                    if (rel.Contains("..")) continue;
+                    string full = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
+                    string fd = Path.GetDirectoryName(full);
+                    if (!string.IsNullOrEmpty(fd)) Directory.CreateDirectory(fd);
+                    try { e.ExtractToFile(full, true); } catch { }
+                }
+                var man = zip.GetEntry("manifest.json");
+                if (man != null)
+                {
+                    using (var sr = new StreamReader(man.Open())) manifest = sr.ReadToEnd();
+                }
+            }
+            if (manifest.Length == 0) return info;
+            Func<string, string> grab = (key) =>
+            {
+                var m = Regex.Match(manifest, "\"" + key + "\"\\s*:\\s*\"([^\"]*)\"");
+                return m.Success ? m.Groups[1].Value : "";
+            };
+            info.Name = grab("name");
+            if (info.Name.StartsWith("__MSG_")) info.Name = "";
+            info.Version = grab("version");
+            info.Desc = grab("description");
+            if (info.Desc.StartsWith("__MSG_")) info.Desc = "";
+            info.Popup = grab("default_popup");
+            // permissions: the "permissions" array
+            var pm = Regex.Match(manifest, "\"permissions\"\\s*:\\s*\\[([^\\]]*)\\]");
+            if (pm.Success)
+            {
+                foreach (Match p in Regex.Matches(pm.Groups[1].Value, "\"([^\"]+)\""))
+                    info.Perms.Add(p.Groups[1].Value);
+            }
+            // biggest icon -> data URL
+            try
+            {
+                var im = Regex.Match(manifest, "\"icons\"\\s*:\\s*\\{([^}]*)\\}");
+                string iconRel = "";
+                int best = 0;
+                if (im.Success)
+                {
+                    foreach (Match p in Regex.Matches(im.Groups[1].Value, "\"(\\d+)\"\\s*:\\s*\"([^\"]+)\""))
+                    {
+                        int sz = int.Parse(p.Groups[1].Value);
+                        if (sz >= best) { best = sz; iconRel = p.Groups[2].Value; }
+                    }
+                }
+                if (iconRel.Length > 0)
+                {
+                    string ip = Path.Combine(dir, iconRel.Replace('/', Path.DirectorySeparatorChar));
+                    if (File.Exists(ip))
+                    {
+                        string mime = ip.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) ? "image/svg+xml" : "image/png";
+                        info.Icon = "data:" + mime + ";base64," + Convert.ToBase64String(File.ReadAllBytes(ip));
+                    }
+                }
+            }
+            catch { }
+            return info;
+        }
+
         // Chrome Web Store extension download. The old "response=redirect" endpoint now
         // mostly answers 204/HTML, so ask the update service for XML (response=update_2)
         // and fetch the package from the codebase URL it returns.
@@ -513,6 +624,7 @@ namespace Nova
             string path = "";
             string err = "";
             string crxName = "";
+            ExtInfo exInfo = null;
             try
             {
                 if (id.Length == 0) id = CrxIdFromUrl(url);
@@ -606,6 +718,8 @@ namespace Nova
                                     File.Move(tmp, path);
                                     crxName = nm.Length > 0 ? nm : safe;
                                     ok = true;
+                                    // unpack it so the real icon, name, version and popup can be shown
+                                    try { exInfo = ExtractCrx(path, id); } catch { }
                                 }
                                 else
                                 {
@@ -643,7 +757,16 @@ namespace Nova
             {
                 if (_chrome.CoreWebView2 != null)
                     _chrome.CoreWebView2.PostWebMessageAsJson(
-                        JsonSerializer.Serialize(new { type = "crxResult", ok, id, path, err, name = crxName }));
+                        JsonSerializer.Serialize(new
+                        {
+                            type = "crxResult", ok, id, path, err,
+                            name = (exInfo != null && exInfo.Name.Length > 0) ? exInfo.Name : crxName,
+                            version = exInfo != null ? exInfo.Version : "",
+                            desc = exInfo != null ? exInfo.Desc : "",
+                            icon = exInfo != null ? exInfo.Icon : "",
+                            popup = exInfo != null ? exInfo.Popup : "",
+                            perms = exInfo != null ? exInfo.Perms : new List<string>(),
+                        }));
             }
             catch { }
         }
