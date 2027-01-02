@@ -161,6 +161,8 @@ function Home() {
   const [addr, setAddr] = useState('')
   const [zoom, setZoom] = useState(1)
   const [zoomOpen, setZoomOpen] = useState(false)
+  const zoomRef = useRef(1)
+  const applyZoomRef = useRef<(v: number) => void>(() => {})
   // Address bar ka Chrome jaisa right-click menu (Undo / Cut / Copy / Paste / Paste and go ...)
   const addrRef = useRef<HTMLInputElement>(null)
   const addrValRef = useRef('')
@@ -471,6 +473,8 @@ function Home() {
   activeKindRef.current = current ? current.kind : 'dial'
   addrValRef.current = addr
   goRef.current = go
+  zoomRef.current = zoom
+  applyZoomRef.current = applyZoom
   const frameRef = useRef<HTMLDivElement>(null)
   const syncRef = useRef<() => void>(() => {})
   const overlayOn = useRef(false)
@@ -775,22 +779,42 @@ function Home() {
   useEffect(() => {
     // Chrome-style: the top chrome never zooms or scrolls. Block Ctrl/Cmd + wheel
     // and trackpad pinch (which Chromium delivers as ctrl+wheel), and Ctrl +/-/0.
-    const blockWheel = (e: WheelEvent) => { if (e.ctrlKey || e.metaKey) e.preventDefault() }
+    // Home page (Speed Dial) aur apne results page par ye zoom hamare page ke liye use hota hai.
+    const pageZoomable = () => activeKindRef.current === 'dial' || activeKindRef.current === 'results'
+    const blockWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return
+      e.preventDefault()
+      if (!pageZoomable()) return
+      applyZoomRef.current(zoomRef.current + (e.deltaY < 0 ? 0.1 : -0.1))
+    }
     const blockKeys = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return
       const k = e.key.toLowerCase()
-      if (k === '+' || k === '-' || k === '=' || k === '0') e.preventDefault()
+      if (k === '+' || k === '-' || k === '=' || k === '0') {
+        e.preventDefault()
+        if (!pageZoomable()) return
+        if (k === '0') applyZoomRef.current(1)
+        else applyZoomRef.current(zoomRef.current + (k === '-' ? -0.1 : 0.1))
+      }
     }
+    let pinchStart = 1
     const blockGesture = (e: Event) => e.preventDefault()
+    const onGestureStart = (e: Event) => { e.preventDefault(); pinchStart = zoomRef.current }
+    const onGestureChange = (e: Event) => {
+      e.preventDefault()
+      if (!pageZoomable()) return
+      const sc = (e as unknown as { scale?: number }).scale || 1
+      applyZoomRef.current(pinchStart * sc)
+    }
     window.addEventListener('wheel', blockWheel, { passive: false })
     window.addEventListener('keydown', blockKeys)
-    document.addEventListener('gesturestart', blockGesture)
-    document.addEventListener('gesturechange', blockGesture)
+    document.addEventListener('gesturestart', onGestureStart)
+    document.addEventListener('gesturechange', onGestureChange)
     return () => {
       window.removeEventListener('wheel', blockWheel)
       window.removeEventListener('keydown', blockKeys)
-      document.removeEventListener('gesturestart', blockGesture)
-      document.removeEventListener('gesturechange', blockGesture)
+      document.removeEventListener('gesturestart', onGestureStart)
+      document.removeEventListener('gesturechange', onGestureChange)
     }
   }, [])
 
