@@ -18,7 +18,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.5.3";
+        public const string Version = "1.5.4";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -63,6 +63,8 @@ namespace Nova
         private Rectangle _frameRect;
         private bool _pageShown;
         private bool _overlayOn;
+        private bool _shotPainted;
+        private TaskCompletionSource<bool> _shotReadyTcs;
         private int _shotGen;
         private string _sideUrl = "";
         private bool _menuOpen;
@@ -453,6 +455,11 @@ namespace Nova
                             try { _content.ZoomFactor = zv2; } catch { }
                             PostChrome(new { type = "zoom", value = zv2 });
                             break;
+                        case "shotReady":
+                            _shotPainted = true;
+                            try { _shotReadyTcs?.TrySetResult(true); } catch { }
+                            ApplyFrame();
+                            break;
                         case "clipboardRead":
                             try
                             {
@@ -504,7 +511,8 @@ namespace Nova
             // The page webview shows while a real page tab is active and no overlay is
             // covering it. While an overlay is open the page is frozen into a picture
             // and the webview hides, so the popup sits on top without moving the page.
-            bool show = _pageShown && !_overlayOn && _frameRect.Width > 1 && _frameRect.Height > 1;
+            bool frozen = _overlayOn && _shotPainted;
+            bool show = _pageShown && !frozen && _frameRect.Width > 1 && _frameRect.Height > 1;
             if (!show)
             {
                 if (_content.Visible) _content.Visible = false;
@@ -529,11 +537,13 @@ namespace Nova
             {
                 if (!on)
                 {
+                    _shotPainted = false;
                     ApplyFrame();
                     if (_chrome.CoreWebView2 != null)
                         _chrome.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "pageShot", data = (string)null }));
                     return;
                 }
+                _shotPainted = false;
                 if (_content.Visible && _content.CoreWebView2 != null)
                 {
                     using (var ms = new MemoryStream())
@@ -541,11 +551,19 @@ namespace Nova
                         await _content.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, ms);
                         if (gen != _shotGen) return;
                         string data = "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
+                        var tcs = new TaskCompletionSource<bool>();
+                        _shotReadyTcs = tcs;
                         _chrome.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "pageShot", data }));
-                        await Task.Delay(30);
+                        // Page webview tab tak dikhta rahe jab tak design ka picture paint na ho jaye —
+                        // isliye popup khulte waqt screen ek pal ke liye bhi khali nahi hoti.
+                        await Task.WhenAny(tcs.Task, Task.Delay(700));
                     }
                 }
-                if (gen == _shotGen && _overlayOn) _content.Visible = false;
+                if (gen == _shotGen && _overlayOn)
+                {
+                    _shotPainted = true;
+                    _content.Visible = false;
+                }
             }
             catch { }
         }

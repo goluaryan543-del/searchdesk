@@ -1173,7 +1173,18 @@ function Home() {
 
       <div ref={frameRef} className="@container relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-cover bg-center" style={{ backgroundImage: isDial ? (theme === 'classic' ? T.walls[wall] : `url(${T.walls[wall]})`) : undefined, backgroundColor: isDial ? undefined : forceDark ? '#15151a' : '#ffffff' }}>
         {pageShot && !isDial && (
-          <img src={pageShot} alt="" draggable={false} className="pointer-events-none absolute inset-y-0 right-0 h-full w-[calc(100%-12px)] object-fill select-none" style={{ left: 12 }} />
+          <img
+            src={pageShot}
+            alt=""
+            draggable={false}
+            onLoad={() => {
+              // Picture paint hone ke baad host ko batao — tabhi page webview chhupta hai,
+              // isliye popup khulte waqt screen ek pal ke liye bhi khali nahi hoti.
+              requestAnimationFrame(() => requestAnimationFrame(() => hostPost({ type: 'shotReady' })))
+            }}
+            className="pointer-events-none absolute inset-y-0 right-0 h-full w-[calc(100%-12px)] object-fill select-none"
+            style={{ left: 12 }}
+          />
         )}
         {isDial ? (
           <>
