@@ -348,6 +348,14 @@ function Home() {
     if (q) runSearch(q)
     else { setRes(null); setTabs((t) => t.map((x) => (x.id === active ? { ...x, title: 'Speed Dial', kind: 'dial' } : x))) }
   }
+  // Speed Dial tile: seedha usi URL ko kholo (search me nahi badalna)
+  function openSite(url: string) {
+    let u = url.trim()
+    if (!u) return
+    if (!/^https?:\/\//i.test(u)) u = 'https://' + u
+    hostPost({ type: 'navigate', url: u, title: u.replace(/^https?:\/\//, '').slice(0, 22) })
+    setTabs((list) => list.map((x) => (x.id === active ? { ...x, title: u.replace(/^https?:\/\//, '').slice(0, 22), kind: 'page', url: u } : x)))
+  }
   function go(text: string) {
     const t = text.trim()
     if (!t) return
@@ -1170,10 +1178,12 @@ function Home() {
               {extra.length > 0 || true ? (
                 <div className="mt-16 flex w-full max-w-[1170px] flex-wrap justify-center gap-x-5 gap-y-6">
                   {extra.map((e) => (
-                    <a key={e.url} href={e.url} target="_blank" rel="noopener noreferrer" className="group block w-[150px] sm:w-[175px]">
-                      <div className="grid aspect-[1.64] w-full place-items-center rounded-2xl bg-white/90 text-3xl font-bold shadow-[0_2px_10px_rgba(0,0,0,0.15)] transition group-hover:-translate-y-0.5">{e.name.charAt(0).toUpperCase()}</div>
+                    <button key={e.url} type="button" title={e.url} onClick={() => openSite(e.url)} className="group block w-[150px] text-left sm:w-[175px]">
+                      <div className="grid aspect-[1.64] w-full place-items-center rounded-2xl bg-white/90 shadow-[0_2px_10px_rgba(0,0,0,0.15)] transition group-hover:-translate-y-0.5 group-hover:shadow-[0_8px_22px_rgba(0,0,0,0.25)] group-active:scale-95">
+                        <Favicon plain domain={e.url.replace(/^https?:\/\//, '').split('/')[0]} label={e.name} size="size-10" />
+                      </div>
                       <div className="mt-2.5 truncate text-center text-base text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.55)]">{e.name}</div>
-                    </a>
+                    </button>
                   ))}
                   <button type="button" onClick={addSite} className="group block w-[104px] text-left sm:w-[120px]">
                     <div className="grid aspect-[1.64] w-full place-items-center rounded-[22px] border border-white/40 bg-white/20 shadow-[0_6px_20px_rgba(0,0,0,0.15)] backdrop-blur-md transition-all duration-300 group-hover:-translate-y-1 group-hover:bg-white/30 group-hover:shadow-[0_12px_28px_rgba(0,0,0,0.25)] group-active:scale-95">
