@@ -34,6 +34,8 @@ import {
   ChevronDown,
   ChevronUp,
   ShieldCheck,
+  Megaphone,
+  EyeOff,
   House,
   Plane,
   PanelTop,
@@ -1184,80 +1186,94 @@ function Home() {
                 </div>
               ) : null}
 
-              <div className="anim-pop mt-10 w-full max-w-[620px] rounded-[26px] bg-white p-6 text-gray-900 shadow-[0_10px_40px_rgba(0,0,0,0.25)]">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <span className="grid size-7 place-items-center rounded-full bg-emerald-500 text-white">
-                      <ShieldCheck className="size-4" />
-                    </span>
-                    <h3 className="text-[19px] font-semibold">Protections Report</h3>
-                    <span className="text-gray-400">ⓘ</span>
-                  </div>
-                  <button type="button" aria-label="Collapse" onClick={() => setProtOpen((o) => !o)} className="grid size-9 place-items-center rounded-full bg-gray-100 text-gray-600 hover:bg-gray-200">
-                    <ChevronUp className={`size-5 transition-transform ${protOpen ? '' : 'rotate-180'}`} />
-                  </button>
-                </div>
-                {protOpen && (
-                  <>
-                    {prot.total > 0 ? (
-                      <>
-                        <div className="mt-3 text-[44px] leading-none font-semibold">{prot.total}</div>
-                        <div className="mt-1 text-[17px] text-gray-600">Tracking attempts blocked</div>
-                        <div className="mt-3 flex gap-2 text-[14px]">
-                          <span className="rounded-full bg-gray-100 px-3 py-1"><b>{prot.ads}</b> ads blocked</span>
-                          <span className="rounded-full bg-gray-100 px-3 py-1"><b>{prot.trackers}</b> trackers blocked</span>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="mt-3 text-[17px] text-gray-600">No recent tracking activity</div>
-                    )}
-                    <div className="mt-4 flex rounded-full bg-gray-100 p-1 text-[15px]">
-                      <button type="button" onClick={() => setProtTab('summary')} className={`h-9 flex-1 rounded-full transition ${protTab === 'summary' ? 'bg-white font-medium shadow' : 'text-gray-600'}`}>Summary</button>
-                      <button type="button" onClick={() => setProtTab('details')} className={`h-9 flex-1 rounded-full transition ${protTab === 'details' ? 'bg-white font-medium shadow' : 'text-gray-600'}`}>Details</button>
+              <div className="anim-pop relative mt-10 w-full max-w-[620px] overflow-hidden rounded-[28px] bg-white text-gray-900 shadow-[0_18px_50px_rgba(0,0,0,0.28)]">
+                <div aria-hidden className="pointer-events-none absolute -top-24 -right-20 size-56 rounded-full bg-emerald-400/25 blur-3xl" />
+                <div className="relative p-6">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <span className="grid size-10 place-items-center rounded-2xl bg-emerald-500/10 text-emerald-600 ring-1 ring-emerald-500/25">
+                        <ShieldCheck className="size-5" />
+                      </span>
+                      <div>
+                        <h3 className="text-[19px] leading-tight font-semibold">Protections Report</h3>
+                        <p className="text-[12px] text-gray-500">Ad &amp; tracker blocking</p>
+                      </div>
                     </div>
-                    {protTab === 'details' ? (
-                      prot.sites.length === 0 ? (
-                        <p className="mt-5 text-[15px] text-gray-500">Recently visited sites will appear here. Keep browsing to see how many trackers we block.</p>
+                    <button type="button" aria-label="Collapse" onClick={() => setProtOpen((o) => !o)} className="grid size-9 place-items-center rounded-full bg-gray-100 text-gray-600 transition hover:bg-gray-200 active:scale-90">
+                      <ChevronUp className={`size-5 transition-transform duration-300 ${protOpen ? '' : 'rotate-180'}`} />
+                    </button>
+                  </div>
+                  {protOpen && (
+                    <>
+                      {prot.total > 0 ? (
+                        <>
+                          <div className="mt-5 flex items-end gap-3">
+                            <div className="text-[52px] leading-none font-semibold tracking-tight">{prot.total}</div>
+                            <div className="pb-1.5 text-[16px] text-gray-600">Tracking attempts blocked</div>
+                          </div>
+                          <div className="mt-4 grid grid-cols-2 gap-3">
+                            <div className="rounded-2xl bg-gray-50 px-4 py-3 ring-1 ring-black/5">
+                              <div className="flex items-center gap-2 text-[13px] text-gray-500"><Megaphone className="size-4 text-amber-500" /> Ads blocked</div>
+                              <div className="mt-1 text-[24px] leading-none font-semibold">{prot.ads}</div>
+                            </div>
+                            <div className="rounded-2xl bg-gray-50 px-4 py-3 ring-1 ring-black/5">
+                              <div className="flex items-center gap-2 text-[13px] text-gray-500"><EyeOff className="size-4 text-violet-500" /> Trackers blocked</div>
+                              <div className="mt-1 text-[24px] leading-none font-semibold">{prot.trackers}</div>
+                            </div>
+                          </div>
+                        </>
                       ) : (
-                        <ul className="mt-5 space-y-1">
-                          {prot.sites.map((sp, i) => (
-                            <li key={sp.host} className="row-in flex items-start gap-3 rounded-xl px-1 py-3 transition duration-200 hover:bg-gray-50" style={{ animationDelay: `${i * 40}ms` }}>
-                              <Favicon plain domain={sp.host} label={sp.host} size="size-7" />
-                              <div className="min-w-0 flex-1">
-                                <div className="truncate text-[16px] font-semibold text-gray-900">{sp.host}</div>
-                                <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-0.5 text-[13px] text-gray-700">
-                                  <Check className="size-3.5 text-emerald-600" /> {sp.count} tracking attempt{sp.count === 1 ? '' : 's'} blocked
-                                </span>
-                                <div className="mt-1 text-[12px] text-gray-500">{sp.ads} ads · {sp.trackers} trackers</div>
-                              </div>
-                            </li>
-                          ))}
-                        </ul>
-                      )
-                    ) : prot.entities.length === 0 ? (
-                      <p className="mt-5 text-[15px] text-gray-500">{blockAds || blockTrackers ? 'Abhi tak kuch block nahi hua. Koi site kholo — ad/tracker requests yahan company ke naam se dikhengi.' : 'Block ads aur Block trackers dono band hain, isliye kuch block nahi ho raha.'}</p>
-                    ) : (
-                      <>
-                        <ul className="mt-5 space-y-1">
-                          {prot.entities.map((en, i) => {
-                            const max = Math.max(1, prot.entities[0]?.count || 1)
-                            return (
-                              <li key={en.name} className="row-in flex items-center gap-3 rounded-xl px-1 py-2 transition duration-200 hover:bg-gray-50" style={{ animationDelay: `${i * 40}ms` }}>
-                                <Favicon plain domain={en.domain || en.name} label={en.name} size="size-6" />
-                                <span className="w-[150px] shrink-0 truncate text-[16px] font-semibold text-gray-900">{en.name}</span>
-                                <span className="w-7 shrink-0 text-right text-[16px] text-gray-800">{en.count}</span>
-                                <span className="h-3 flex-1 overflow-hidden rounded-full bg-gray-200">
-                                  <span className="bar-grow block h-full rounded-full bg-gray-400" style={{ width: `${Math.max(6, Math.round((en.count / max) * 100))}%`, animationDelay: `${120 + i * 50}ms` }} />
-                                </span>
+                        <div className="mt-5 rounded-2xl bg-gray-50 px-4 py-4 text-[16px] text-gray-600 ring-1 ring-black/5">No recent tracking activity</div>
+                      )}
+                      <div className="relative mt-5 flex rounded-full bg-gray-100 p-1 text-[15px]">
+                        <span aria-hidden className={`absolute top-1 bottom-1 w-[calc(50%-4px)] rounded-full bg-white shadow-[0_1px_6px_rgba(0,0,0,0.12)] transition-all duration-300 ease-out ${protTab === 'summary' ? 'left-1' : 'left-[calc(50%+3px)]'}`} />
+                        <button type="button" onClick={() => setProtTab('summary')} className={`relative z-10 h-9 flex-1 rounded-full transition-colors ${protTab === 'summary' ? 'font-semibold text-gray-900' : 'text-gray-600'}`}>Summary</button>
+                        <button type="button" onClick={() => setProtTab('details')} className={`relative z-10 h-9 flex-1 rounded-full transition-colors ${protTab === 'details' ? 'font-semibold text-gray-900' : 'text-gray-600'}`}>Details</button>
+                      </div>
+                      {protTab === 'details' ? (
+                        prot.sites.length === 0 ? (
+                          <p className="mt-5 text-[15px] text-gray-500">Recently visited sites will appear here. Keep browsing to see how many trackers we block.</p>
+                        ) : (
+                          <ul className="mt-4 space-y-1">
+                            {prot.sites.map((sp, i) => (
+                              <li key={sp.host} className="row-in flex items-start gap-3 rounded-2xl px-2 py-3 transition duration-200 hover:bg-gray-50" style={{ animationDelay: `${i * 40}ms` }}>
+                                <Favicon plain domain={sp.host} label={sp.host} size="size-7" />
+                                <div className="min-w-0 flex-1">
+                                  <div className="truncate text-[16px] font-semibold text-gray-900">{sp.host}</div>
+                                  <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[13px] text-emerald-700">
+                                    <Check className="size-3.5" /> {sp.count} tracking attempt{sp.count === 1 ? '' : 's'} blocked
+                                  </span>
+                                  <div className="mt-1 text-[12px] text-gray-500">{sp.ads} ads · {sp.trackers} trackers</div>
+                                </div>
                               </li>
-                            )
-                          })}
-                        </ul>
-                        <p className="mt-4 text-[13px] text-gray-500">Ye requests ad/tracker domain list se match hui, isliye block hui — company ke naam se gin li gayi hain.</p>
-                      </>
-                    )}
-                  </>
-                )}
+                            ))}
+                          </ul>
+                        )
+                      ) : prot.entities.length === 0 ? (
+                        <p className="mt-5 text-[15px] text-gray-500">{blockAds || blockTrackers ? 'Abhi tak kuch block nahi hua. Koi site kholo — ad/tracker requests yahan company ke naam se dikhengi.' : 'Block ads aur Block trackers dono band hain, isliye kuch block nahi ho raha.'}</p>
+                      ) : (
+                        <>
+                          <ul className="mt-4 space-y-1">
+                            {prot.entities.map((en, i) => {
+                              const max = Math.max(1, prot.entities[0]?.count || 1)
+                              return (
+                                <li key={en.name} className="row-in flex items-center gap-3 rounded-2xl px-2 py-2 transition duration-200 hover:bg-gray-50" style={{ animationDelay: `${i * 40}ms` }}>
+                                  <Favicon plain domain={en.domain || en.name} label={en.name} size="size-6" />
+                                  <span className="w-[150px] shrink-0 truncate text-[16px] font-semibold text-gray-900">{en.name}</span>
+                                  <span className="w-7 shrink-0 text-right text-[16px] text-gray-800">{en.count}</span>
+                                  <span className="h-3 flex-1 overflow-hidden rounded-full bg-gray-200">
+                                    <span className="bar-grow block h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-400" style={{ width: `${Math.max(6, Math.round((en.count / max) * 100))}%`, animationDelay: `${120 + i * 50}ms` }} />
+                                  </span>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                          <p className="mt-4 text-[13px] text-gray-500">Ye requests ad/tracker domain list se match hui, isliye block hui — company ke naam se gin li gayi hain.</p>
+                        </>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
             </div>
 
