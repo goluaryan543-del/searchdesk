@@ -161,6 +161,37 @@ function Home() {
   const [addr, setAddr] = useState('')
   const [zoom, setZoom] = useState(1)
   const [zoomOpen, setZoomOpen] = useState(false)
+  // Address bar ka Chrome jaisa right-click menu (Undo / Cut / Copy / Paste / Paste and go ...)
+  const addrRef = useRef<HTMLInputElement>(null)
+  const addrValRef = useRef('')
+  const goRef = useRef<(t: string) => void>(() => {})
+  const addrPasteGo = useRef(false)
+  const [addrMenu, setAddrMenu] = useState<{ x: number; y: number; sel: boolean } | null>(null)
+  function addrCmd(cmd: string) {
+    const el = addrRef.current
+    if (!el) return
+    try { el.focus() } catch {}
+    try { document.execCommand(cmd) } catch {}
+    if (cmd === 'selectAll') { try { el.select() } catch {} }
+  }
+  function addrClipboard(andGo: boolean) {
+    addrPasteGo.current = andGo
+    hostPost({ type: 'clipboardRead' })
+  }
+  function addrPasteText(text: string) {
+    const el = addrRef.current
+    const v = addrValRef.current
+    const s0 = el && el.selectionStart != null ? el.selectionStart : v.length
+    const e0 = el && el.selectionEnd != null ? el.selectionEnd : v.length
+    const next = v.slice(0, s0) + text + v.slice(e0)
+    setAddr(next)
+    const goNow = addrPasteGo.current
+    addrPasteGo.current = false
+    if (goNow && text.trim()) { goRef.current(next); return }
+    requestAnimationFrame(() => {
+      try { el?.focus(); const pos = s0 + text.length; el?.setSelectionRange(pos, pos) } catch {}
+    })
+  }
   function applyZoom(v: number) {
     const z = Math.round(Math.max(0.25, Math.min(5, v)) * 100) / 100
     setZoom(z)
@@ -438,6 +469,8 @@ function Home() {
   const current = tabs.find((t) => t.id === active)
   activeRef.current = active
   activeKindRef.current = current ? current.kind : 'dial'
+  addrValRef.current = addr
+  goRef.current = go
   const frameRef = useRef<HTMLDivElement>(null)
   const syncRef = useRef<() => void>(() => {})
   const overlayOn = useRef(false)
@@ -619,6 +652,7 @@ function Home() {
         })
         return
       }
+      if (m.type === 'clipboardText') { addrPasteText((m as unknown as { text?: string }).text || ''); return }
       if (m.type === 'toast') { const tt = (m as unknown as { text?: string }).text; if (tt) say(tt); return }
       if (m.type === 'url' && typeof m.value === 'string') {
         const u = m.value
@@ -897,7 +931,20 @@ function Home() {
           className="mx-1 flex h-10 min-w-0 flex-1 items-center gap-3 rounded-lg px-3.5" style={{ background: T.omni }}
         >
           <Search className="size-5 shrink-0" />
-          <input value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="Enter search or web address" aria-label="Address" className="min-w-0 flex-1 bg-transparent text-[17px] outline-none select-text placeholder:text-[#3d3d3d]" />
+          <input
+            ref={addrRef}
+            value={addr}
+            onChange={(e) => setAddr(e.target.value)}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              const el = e.currentTarget
+              const sel = el.selectionStart != null && el.selectionEnd != null && el.selectionEnd > el.selectionStart
+              setAddrMenu({ x: Math.max(8, Math.min(e.clientX, window.innerWidth - 244)), y: Math.max(8, Math.min(e.clientY, window.innerHeight - 300)), sel })
+            }}
+            placeholder="Enter search or web address"
+            aria-label="Address"
+            className="min-w-0 flex-1 bg-transparent text-[17px] outline-none select-text placeholder:text-[#3d3d3d]"
+          />
           <span className="relative shrink-0">
             <button type="button" aria-label="Zoom" title="Zoom" aria-expanded={zoomOpen} onClick={() => setZoomOpen((o) => !o)} className={`grid h-8 min-w-8 shrink-0 place-items-center rounded-lg px-1.5 text-[13px] font-medium transition-all duration-200 hover:bg-gray-900 hover:text-white active:scale-90 ${zoomOpen ? 'bg-gray-900 text-white' : 'text-gray-800'}`}>
               {Math.round(zoom * 100)}%
@@ -1497,6 +1544,38 @@ function Home() {
           <div className="mt-3 flex gap-2">
             <button type="button" onClick={() => { tryExtPopupPage(extCard); setExtCard(null) }} className="h-9 flex-1 rounded-lg bg-gray-100 text-[13px] font-medium text-gray-800 hover:bg-gray-200">Popup page try karo</button>
             <button type="button" onClick={() => { setExts((l) => l.filter((e) => e.id !== extCard.id)); say(`${extCard.name} removed`); setExtCard(null) }} className="h-9 rounded-lg px-3 text-[13px] font-medium text-red-600 hover:bg-red-50">Remove</button>
+          </div>
+        </div>
+      )}
+
+      {addrMenu && (
+        <div className="fixed inset-0 z-[95]" onMouseDown={() => setAddrMenu(null)} onContextMenu={(e) => { e.preventDefault(); setAddrMenu(null) }}>
+          <div
+            role="menu"
+            aria-label="Address bar menu"
+            className="absolute w-[236px] overflow-hidden rounded-xl border border-black/10 bg-white py-1.5 text-[14px] text-gray-800 shadow-[0_12px_36px_rgba(0,0,0,0.25)]"
+            style={{ left: addrMenu.x, top: addrMenu.y }}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            {([
+              { l: 'Undo', k: 'Ctrl+Z', f: () => addrCmd('undo') },
+              { sep: true },
+              { l: 'Cut', k: 'Ctrl+X', d: !addrMenu.sel, f: () => addrCmd('cut') },
+              { l: 'Copy', k: 'Ctrl+C', d: !addrMenu.sel, f: () => addrCmd('copy') },
+              { l: 'Paste', k: 'Ctrl+V', f: () => addrClipboard(false) },
+              { l: 'Paste and go', k: '', f: () => addrClipboard(true) },
+              { sep: true },
+              { l: 'Select all', k: 'Ctrl+A', f: () => addrCmd('selectAll') },
+              { sep: true },
+              { l: 'Edit search engines...', k: '', f: () => setPanel('setup') },
+            ] as { l?: string; k?: string; d?: boolean; sep?: boolean; f?: () => void }[]).map((it, i) => it.sep
+              ? <div key={'s' + i} className="my-1.5 h-px bg-gray-200" />
+              : (
+                <button key={it.l} type="button" role="menuitem" disabled={!!it.d} onClick={() => { setAddrMenu(null); it.f?.() }} className="flex w-full items-center justify-between px-4 py-2 text-left transition hover:bg-gray-100 disabled:cursor-default disabled:opacity-40">
+                  <span>{it.l}</span>
+                  <span className="text-[13px] text-gray-400">{it.k}</span>
+                </button>
+              ))}
           </div>
         </div>
       )}

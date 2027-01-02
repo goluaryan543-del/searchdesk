@@ -18,7 +18,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.5.2";
+        public const string Version = "1.5.3";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -452,6 +452,14 @@ namespace Nova
                             zv2 = Math.Max(0.25, Math.Min(5.0, zv2));
                             try { _content.ZoomFactor = zv2; } catch { }
                             PostChrome(new { type = "zoom", value = zv2 });
+                            break;
+                        case "clipboardRead":
+                            try
+                            {
+                                string clip = Clipboard.ContainsText() ? Clipboard.GetText() : "";
+                                PostChrome(new { type = "clipboardText", text = clip });
+                            }
+                            catch { }
                             break;
                         case "blockAds":
                             _blockAds = root.TryGetProperty("on", out var baOn) && baOn.ValueKind == JsonValueKind.True;
