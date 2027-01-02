@@ -361,6 +361,7 @@ function Home() {
     setActive(id)
     setRes(null)
     setQ('')
+    setAddr('')
   }
   function openTabUrl(url: string) {
     const id = nextId.current++
@@ -617,6 +618,8 @@ function Home() {
     const cur = tabs.find((x) => x.id === active)
     if (cur && cur.kind === 'page') host.postMessage(JSON.stringify({ type: 'show', url: cur.url || null }))
     else host.postMessage(JSON.stringify({ type: 'hide' }))
+    // Speed Dial (or our own results page) has no page url of its own: clear the address bar
+    if (cur && cur.kind === 'dial') setAddr('')
   }, [active, tabs])
 
   function openExtPopup(x: { id: string; name: string; icon?: string; version?: string; desc?: string; popup?: string; perms?: string[] }) {
@@ -1136,7 +1139,7 @@ function Home() {
               <Search className="size-5 text-gray-500" />
               <input defaultValue={res.q} onChange={(e) => setQ(e.target.value)} aria-label="Search" className="min-w-0 flex-1 bg-transparent outline-none" />
             </form>
-            {RESERVE_FRAME ? <EngineFrame query={res.q} /> : <>
+            {RESERVE_FRAME && current?.kind !== 'results' ? <EngineFrame query={res.q} /> : <>
             {CSE_ID && engine === 'google' ? <GoogleResults query={res.q} /> : null}
             {CSE_ID && engine === 'google' ? null : <>
             {res.loading && <div className="flex items-center gap-3 py-10 text-gray-500"><span className="size-5 animate-spin rounded-full border-2 border-gray-300 border-t-gray-700" />Searching for “{res.q}”…</div>}
