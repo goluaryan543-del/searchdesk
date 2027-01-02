@@ -29,6 +29,13 @@ jobs:
           $v = $m.Matches[0].Groups[1].Value
           "version=$v" >> $env:GITHUB_OUTPUT
 
+      - name: Zip Nova.exe
+        shell: pwsh
+        run: |
+          # Chrome's Safe Browsing blocks the bare .exe download ("Dangerous download
+          # blocked"), so ship the same exe inside a zip as well.
+          Compress-Archive -Path novaapp/dist/Nova.exe -DestinationPath novaapp/dist/Nova-win64.zip -Force
+
       - name: Publish release
         shell: pwsh
         env:
@@ -37,4 +44,4 @@ jobs:
           $tag = "nova-v${{ steps.ver.outputs.version }}"
           gh release view $tag 2>$null | Out-Null
           if ($LASTEXITCODE -ne 0) { gh release create $tag --title "Nova $tag" --notes "Nova app build from ${{ github.sha }}" }
-          gh release upload $tag novaapp/dist/Nova.exe --clobber
+          gh release upload $tag novaapp/dist/Nova.exe novaapp/dist/Nova-win64.zip --clobber
