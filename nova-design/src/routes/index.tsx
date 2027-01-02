@@ -51,7 +51,7 @@ import { AiPanel } from '../components/ai-panel'
 import { AiBox } from '../components/ai-box'
 import { CSE_ID, GoogleResults } from '../components/google-cse'
 import { searchWeb, type Result } from '../server/search'
-import { ExtensionsMenu, MediaDownloader, SiteMenu, SnapshotTool, type Ext } from '../components/browser-tools'
+import { ExtensionsMenu, MediaDownloader, SnapshotTool, type Ext } from '../components/browser-tools'
 import { siDiscord, siFacebook, siGmail, siGooglecalendar, siGooglegemini, siGoogletranslate, siInstagram, siMessenger, siReddit, siTelegram, siWhatsapp, siX, siYoutube, siYoutubemusic } from 'simple-icons'
 
 const WALLPAPER = 'https://assets-2-prod.whop.com/public/uploads/2027-01-01/9ebdbc0e-6f08-4738-9a5d-d98240fcd524/image.png'
@@ -263,7 +263,6 @@ function Home() {
   const hasHost = typeof window !== 'undefined' && !!(window as unknown as { chrome?: { webview?: unknown } }).chrome?.webview
   const mediaBtn = useRef<HTMLButtonElement>(null)
   const extBtn = useRef<HTMLButtonElement>(null)
-  const menuBtn = useRef<HTMLButtonElement>(null)
   const [panelKey, setPanelKey] = useState(0)
   const [sideW, setSideW] = useState(392)
   const [easyW, setEasyW] = useState(466)
@@ -1013,9 +1012,6 @@ function Home() {
               </div>
             )}
           </span>
-          <button ref={menuBtn} type="button" aria-label="Site menu" title="Site menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)} className={`grid size-8 shrink-0 place-items-center rounded-lg transition-all duration-200 hover:bg-gray-900 hover:text-white active:scale-90 ${menuOpen ? 'bg-gray-900 text-white' : 'text-gray-800'}`}>
-            <MoreV className="size-[18px]" />
-          </button>
         </form>
         <div className="hidden items-center gap-1.5 sm:flex">
           {exts.filter((x) => x.pinned).map((x) => (
@@ -1616,7 +1612,6 @@ function Home() {
       {snapOpen && <SnapshotTool onClose={() => setSnapOpen(false)} accent={T.accent} say={say} />}
       <MediaDownloader open={mediaOpen} onClose={() => setMediaOpen(false)} anchor={mediaBtn} accent={T.accent} onSaved={(n) => { say(`Saved ${n}`); setDownloads((d) => [{ id: Date.now(), name: n, status: 'Completed', ok: true }, ...d]) }} />
       <ExtensionsMenu open={extOpen} onClose={() => setExtOpen(false)} anchor={extBtn} exts={exts} setExts={setExts} accent={T.accent} say={say} onInstall={installExtension} busy={crxBusy} pct={crxPct} msg={crxMsg} storeId={(/([a-p]{32})/.exec(addr) || [])[1] || ''} />
-      <SiteMenu open={menuOpen} onClose={() => setMenuOpen(false)} anchor={menuBtn} accent={T.accent} onSettings={() => setPanel('setup')} say={say} />
 
       {extCard && (
         <div role="dialog" aria-label={`${extCard.name} details`} className="anim-pop fixed top-[108px] right-4 z-[85] w-[340px] rounded-2xl border border-black/10 bg-white p-4 shadow-[0_16px_50px_rgba(0,0,0,0.28)]">
