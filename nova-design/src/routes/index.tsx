@@ -157,6 +157,13 @@ function Home() {
   const nextId = useRef(2)
   const [q, setQ] = useState('')
   const [addr, setAddr] = useState('')
+  const [zoom, setZoom] = useState(1)
+  const [zoomOpen, setZoomOpen] = useState(false)
+  function applyZoom(v: number) {
+    const z = Math.round(Math.max(0.25, Math.min(5, v)) * 100) / 100
+    setZoom(z)
+    hostPost({ type: 'zoom', value: z })
+  }
   const [toast, setToast] = useState('')
   const [extra, setExtra] = useState<{ name: string; url: string }[]>([])
   const [pageMenu, setPageMenu] = useState<{ x: number; y: number; canBack: boolean; canFwd: boolean; url: string } | null>(null)
@@ -568,6 +575,7 @@ function Home() {
       const m = d as { type?: string; data?: string | null; value?: string; ok?: boolean; id?: string; path?: string; name?: string; canBack?: boolean; canFwd?: boolean; err?: string }
       if (!m) return
       if (m.type === 'pageShot') { setPageShot(typeof m.data === 'string' ? m.data : null); return }
+      if (m.type === 'zoom' && typeof (m as unknown as { value?: number }).value === 'number') { setZoom((m as unknown as { value: number }).value); return }
       if (m.type === 'protections') {
         const pm = m as unknown as { total?: number; ads?: number; trackers?: number; sites?: { host: string; ads: number; trackers: number; count: number }[] }
         setProt({ total: pm.total || 0, ads: (pm as unknown as { ads?: number }).ads || 0, trackers: (pm as unknown as { trackers?: number }).trackers || 0, sites: pm.sites || [] })
@@ -872,6 +880,18 @@ function Home() {
         >
           <Search className="size-5 shrink-0" />
           <input value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="Enter search or web address" aria-label="Address" className="min-w-0 flex-1 bg-transparent text-[17px] outline-none select-text placeholder:text-[#3d3d3d]" />
+          <span className="relative shrink-0">
+            <button type="button" aria-label="Zoom" title="Zoom" aria-expanded={zoomOpen} onClick={() => setZoomOpen((o) => !o)} className={`grid h-8 min-w-8 shrink-0 place-items-center rounded-lg px-1.5 text-[13px] font-medium transition-all duration-200 hover:bg-gray-900 hover:text-white active:scale-90 ${zoomOpen ? 'bg-gray-900 text-white' : 'text-gray-800'}`}>
+              {Math.round(zoom * 100)}%
+            </button>
+            {zoomOpen && (
+              <div className="absolute top-10 right-0 z-50 flex items-center gap-1 rounded-xl border border-black/10 bg-white p-1.5 shadow-[0_10px_30px_rgba(0,0,0,0.2)]">
+                <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => applyZoom(zoom - 0.1)} className="grid size-8 place-items-center rounded-lg text-lg hover:bg-gray-100 active:scale-90">−</button>
+                <button type="button" aria-label="Reset zoom" title="Reset zoom" onClick={() => applyZoom(1)} className="h-8 min-w-[64px] rounded-lg px-2 text-[14px] font-medium hover:bg-gray-100">{Math.round(zoom * 100)}%</button>
+                <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => applyZoom(zoom + 0.1)} className="grid size-8 place-items-center rounded-lg text-lg hover:bg-gray-100 active:scale-90">+</button>
+              </div>
+            )}
+          </span>
           <button ref={menuBtn} type="button" aria-label="Site menu" title="Site menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)} className={`grid size-8 shrink-0 place-items-center rounded-lg transition-all duration-200 hover:bg-gray-900 hover:text-white active:scale-90 ${menuOpen ? 'bg-gray-900 text-white' : 'text-gray-800'}`}>
             <MoreV className="size-[18px]" />
           </button>
