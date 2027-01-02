@@ -432,7 +432,7 @@ function Home() {
   const syncRef = useRef<() => void>(() => {})
   const overlayOn = useRef(false)
   const [pageShot, setPageShot] = useState<string | null>(null)
-  const [prot, setProt] = useState<{ total: number; ads: number; trackers: number; sites: { host: string; ads: number; trackers: number; count: number }[] }>({ total: 0, ads: 0, trackers: 0, sites: [] })
+  const [prot, setProt] = useState<{ total: number; ads: number; trackers: number; sites: { host: string; ads: number; trackers: number; count: number }[]; entities: { name: string; count: number }[] }>({ total: 0, ads: 0, trackers: 0, sites: [], entities: [] })
   const [protTab, setProtTab] = useState<'summary' | 'details'>('details')
   const [protOpen, setProtOpen] = useState(true)
 
@@ -585,8 +585,8 @@ function Home() {
       if (m.type === 'pageShot') { setPageShot(typeof m.data === 'string' ? m.data : null); return }
       if (m.type === 'zoom' && typeof (m as unknown as { value?: number }).value === 'number') { setZoom((m as unknown as { value: number }).value); return }
       if (m.type === 'protections') {
-        const pm = m as unknown as { total?: number; ads?: number; trackers?: number; sites?: { host: string; ads: number; trackers: number; count: number }[] }
-        setProt({ total: pm.total || 0, ads: (pm as unknown as { ads?: number }).ads || 0, trackers: (pm as unknown as { trackers?: number }).trackers || 0, sites: pm.sites || [] })
+        const pm = m as unknown as { total?: number; ads?: number; trackers?: number; sites?: { host: string; ads: number; trackers: number; count: number }[]; entities?: { name: string; count: number }[] }
+        setProt({ total: pm.total || 0, ads: pm.ads || 0, trackers: pm.trackers || 0, sites: pm.sites || [], entities: pm.entities || [] })
         return
       }
       if (m.type === 'crawlResults') {
@@ -1231,8 +1231,27 @@ function Home() {
                           ))}
                         </ul>
                       )
+                    ) : prot.entities.length === 0 ? (
+                      <p className="mt-5 text-[15px] text-gray-500">{blockAds || blockTrackers ? 'Abhi tak kuch block nahi hua. Koi site kholo — ad/tracker requests yahan company ke naam se dikhengi.' : 'Block ads aur Block trackers dono band hain, isliye kuch block nahi ho raha.'}</p>
                     ) : (
-                      <p className="mt-5 text-[15px] text-gray-500">{blockAds || blockTrackers ? 'Ads aur tracker requests block ho rahe hain — har page pe.' : 'Block ads aur Block trackers dono band hain, isliye kuch block nahi ho raha.'}{blockTrackers ? ' Location hamesha shehar-level (Patna, India) jaati hai — asli GPS nahi.' : ''}</p>
+                      <>
+                        <ul className="mt-4 space-y-3">
+                          {prot.entities.map((en, i) => {
+                            const max = Math.max(1, prot.entities[0]?.count || 1)
+                            return (
+                              <li key={en.name} className="row-in flex items-center gap-3" style={{ animationDelay: `${i * 40}ms` }}>
+                                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-gray-100 text-[13px] font-bold text-gray-700">{en.name.slice(0, 1).toUpperCase()}</span>
+                                <span className="w-[120px] shrink-0 truncate text-[15px] font-medium">{en.name}</span>
+                                <span className="w-6 shrink-0 text-right text-[15px] text-gray-700">{en.count}</span>
+                                <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-gray-200">
+                                  <span className="block h-full rounded-full bg-emerald-500" style={{ width: `${Math.max(8, Math.round((en.count / max) * 100))}%` }} />
+                                </span>
+                              </li>
+                            )
+                          })}
+                        </ul>
+                        <p className="mt-4 text-[13px] text-gray-500">Ye requests ad/tracker domain list se match hui, isliye block hui — company ke naam se gin li gayi hain.</p>
+                      </>
                     )}
                   </>
                 )}

@@ -18,7 +18,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.4.3";
+        public const string Version = "1.4.4";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -42,6 +42,7 @@ namespace Nova
         private int _adTotal;
         private int _trackerTotal;
         private readonly Dictionary<string, int[]> _adSites = new Dictionary<string, int[]>();
+        private readonly Dictionary<string, int> _adEntities = new Dictionary<string, int>();
         private DateTime _adLastPost = DateTime.MinValue;
         [DllImport("user32.dll")]
         private static extern bool ReleaseCapture();
@@ -1469,6 +1470,49 @@ namespace Nova
             catch { }
         }
 
+        // Kis company ka tracker/ad hai (DuckDuckGo ke Summary jaisa) — domain se pata karte hain.
+        private static readonly (string Key, string Name)[] CompanyMap = new[]
+        {
+            ("doubleclick.net", "Google"), ("googlesyndication.com", "Google"), ("googleadservices.com", "Google"),
+            ("adservice.google.com", "Google"), ("google-analytics.com", "Google"), ("googletagmanager.com", "Google"),
+            ("ads.google.com", "Google"), ("ads.youtube.com", "Google"), ("youtube.com/pagead", "Google"),
+            ("youtube.com/api/stats/ads", "Google"), ("youtube.com/get_midroll_info", "Google"), ("2mdn.net", "Google"),
+            ("clarity.ms", "Microsoft"), ("bat.bing.com", "Microsoft"), ("ads.bing.com", "Microsoft"), ("bing.com/ads", "Microsoft"),
+            ("cloudflareinsights.com", "Cloudflare"),
+            ("hotjar.com", "Hotjar"), ("mixpanel.com", "Mixpanel"), ("segment.io", "Twilio Segment"), ("segment.com", "Twilio Segment"),
+            ("amplitude.com", "Amplitude"), ("facebook.com/tr", "Meta"), ("facebook.net/tr", "Meta"), ("fbevents.js", "Meta"),
+            ("analytics.twitter.com", "X (Twitter)"), ("t.co/i", "X (Twitter)"), ("branch.io", "Branch"),
+            ("fullstory.com", "FullStory"), ("mouseflow.com", "Mouseflow"), ("crazyegg.com", "Crazy Egg"),
+            ("newrelic.com", "New Relic"), ("nr-data.net", "New Relic"), ("sentry.io", "Sentry"), ("bugsnag.com", "Bugsnag"),
+            ("datadoghq.com", "Datadog"), ("adobedtm.com", "Adobe"), ("demdex.net", "Adobe"), ("omtrdc.net", "Adobe"),
+            ("krxd.net", "Salesforce"), ("bluekai.com", "Oracle"), ("moatads.com", "Oracle"), ("exelator.com", "Exelate"),
+            ("mathtag.com", "MediaMath"), ("rlcdn.com", "LiveRamp"), ("pippio.com", "LiveRamp"), ("crwdcntrl.net", "Lotame"),
+            ("contextweb.com", "PulsePoint"), ("agkn.com", "Neustar"), ("liadm.com", "LiveIntent"),
+            ("criteo.com", "Criteo"), ("criteo.net", "Criteo"), ("taboola.com", "Taboola"), ("outbrain.com", "Outbrain"),
+            ("pubmatic.com", "PubMatic"), ("rubiconproject.com", "Magnite"), ("amazon-adsystem.com", "Amazon"),
+            ("adnxs.com", "Xandr"), ("adnxs-simple.com", "Xandr"), ("scorecardresearch.com", "Comscore"),
+            ("quantserve.com", "Quantcast"), ("adsrvr.org", "The Trade Desk"), ("adform.net", "Adform"),
+            ("smartadserver.com", "Equativ"), ("casalemedia.com", "Index Exchange"), ("indexww.com", "Index Exchange"),
+            ("openx.net", "OpenX"), ("33across.com", "33Across"), ("sharethrough.com", "Sharethrough"), ("teads.tv", "Teads"),
+            ("spotxchange.com", "SpotX"), ("adroll.com", "AdRoll"), ("yieldmo.com", "Yieldmo"),
+            ("adsafeprotected.com", "IAS"), ("iasds01.com", "IAS"), ("doubleverify.com", "DoubleVerify"),
+            ("adsterra", "Adsterra"), ("propellerads", "PropellerAds"), ("popads.net", "PopAds"), ("revcontent.com", "Revcontent"),
+            ("adpushup.com", "AdPushup"), ("ezoic.net", "Ezoic"), ("mediavine.com", "Mediavine"), ("sovrn.com", "Sovrn"),
+            ("lijit.com", "Sovrn"), ("gumgum.com", "GumGum"), ("triplelift.com", "TripleLift"), ("districtm.io", "District M"),
+            ("mgid.com", "MGID"), ("zemanta.com", "Zemanta"), ("smaato.net", "Smaato"), ("adcolony.com", "AdColony"),
+            ("unityads.unity3d.com", "Unity Ads"), ("mc.yandex.ru", "Yandex"), ("statcounter.com", "StatCounter"),
+            ("histats.com", "Histats"), ("getclicky.com", "Clicky"), ("ads.yahoo.com", "Yahoo"),
+        };
+
+        private static string CompanyOf(string url)
+        {
+            foreach (var kv in CompanyMap)
+            {
+                if (url.IndexOf(kv.Key, StringComparison.OrdinalIgnoreCase) >= 0) return kv.Name;
+            }
+            try { string h = new Uri(url).Host; return h.StartsWith("www.") ? h.Substring(4) : h; } catch { return "Other"; }
+        }
+
         private void CountBlocked(bool isTracker, string url, string docUrl)
         {
             string host = "";
@@ -1482,6 +1526,10 @@ namespace Nova
                 if (!_adSites.TryGetValue(host, out c)) { c = new int[2]; _adSites[host] = c; }
                 if (isTracker) c[1]++; else c[0]++;
             }
+            string company = CompanyOf(url);
+            int ec;
+            _adEntities.TryGetValue(company, out ec);
+            _adEntities[company] = ec + 1;
             ScheduleProtectionsPost();
         }
 
@@ -1511,6 +1559,8 @@ namespace Nova
                 if (_chrome.CoreWebView2 == null) return;
                 var sites = _adSites.OrderByDescending(k => k.Value[0] + k.Value[1]).Take(10)
                     .Select(k => new { host = k.Key, ads = k.Value[0], trackers = k.Value[1], count = k.Value[0] + k.Value[1] }).ToList();
+                var entities = _adEntities.OrderByDescending(k => k.Value).Take(10)
+                    .Select(k => new { name = k.Key, count = k.Value }).ToList();
                 _chrome.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new
                 {
                     type = "protections",
@@ -1518,6 +1568,7 @@ namespace Nova
                     ads = _adTotal,
                     trackers = _trackerTotal,
                     sites,
+                    entities,
                     on = _blockAds,
                     onTrackers = _blockTrackers,
                 }));
