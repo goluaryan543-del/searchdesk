@@ -1256,14 +1256,18 @@ function Home() {
                           <ul className="mt-4 space-y-1">
                             {prot.entities.map((en, i) => {
                               const max = Math.max(1, prot.entities[0]?.count || 1)
+                              const pct = Math.max(6, Math.round((en.count / max) * 100))
                               return (
-                                <li key={en.name} className="row-in flex items-center gap-3 rounded-2xl px-2 py-2 transition duration-200 hover:bg-gray-50" style={{ animationDelay: `${i * 40}ms` }}>
-                                  <Favicon plain domain={en.domain || en.name} label={en.name} size="size-6" />
-                                  <span className="w-[150px] shrink-0 truncate text-[16px] font-semibold text-gray-900">{en.name}</span>
-                                  <span className="w-7 shrink-0 text-right text-[16px] text-gray-800">{en.count}</span>
-                                  <span className="h-3 flex-1 overflow-hidden rounded-full bg-gray-200">
-                                    <span className="bar-grow block h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-400" style={{ width: `${Math.max(6, Math.round((en.count / max) * 100))}%`, animationDelay: `${120 + i * 50}ms` }} />
-                                  </span>
+                                <li key={en.name} className="row-in group rounded-2xl bg-gray-50/80 px-3 py-2.5 transition duration-200 hover:-translate-y-px hover:bg-white hover:shadow-[0_6px_18px_rgba(0,0,0,0.08)]" style={{ animationDelay: `${i * 40}ms` }}>
+                                  <div className="flex items-center gap-3">
+                                    <span className="w-4 shrink-0 text-right text-[12px] font-semibold text-gray-400">{i + 1}</span>
+                                    <Favicon plain domain={en.domain || en.name} label={en.name} size="size-6" />
+                                    <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-gray-900">{en.name}</span>
+                                    <span className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-[13px] font-semibold text-gray-700 ring-1 ring-black/5 transition group-hover:bg-emerald-50 group-hover:text-emerald-700 group-hover:ring-emerald-200">{en.count}</span>
+                                  </div>
+                                  <div className="mt-2 ml-[3.25rem] h-1.5 overflow-hidden rounded-full bg-gray-200/80">
+                                    <span className="bar-grow block h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-400" style={{ width: `${pct}%`, animationDelay: `${120 + i * 50}ms` }} />
+                                  </div>
                                 </li>
                               )
                             })}
