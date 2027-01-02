@@ -1139,7 +1139,7 @@ function Home() {
               </div>
             </div>
 
-            <div className="mx-auto flex w-full max-w-[1320px] flex-col items-center px-5 pt-16 pb-10 sm:pt-[170px]">
+            <div className="mx-auto flex w-full max-w-[1320px] flex-col items-center px-5 pt-16 pb-10 sm:pt-[170px]" style={{ zoom }}>
               <div className="anim-pop flex w-full flex-col items-center">
                 <div role="tablist" aria-label="Search engine" className="relative mb-6 flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full border border-white/30 bg-black/25 p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.25)] backdrop-blur-xl">
                   <span aria-hidden className="absolute top-1.5 bottom-1.5 rounded-full bg-white shadow-[0_2px_10px_rgba(0,0,0,0.25)] transition-[left,width] duration-[380ms] ease-[cubic-bezier(0.34,1.3,0.5,1)]" style={{ left: ind.left, width: ind.width }} />
@@ -1321,7 +1321,7 @@ function Home() {
             </button>
           </>
         ) : res && (current?.kind === 'page' || current?.kind === 'results') ? (
-          <div className="mx-auto max-w-3xl px-5 py-8 select-text">
+          <div className="mx-auto max-w-3xl px-5 py-8 select-text" style={{ zoom }}>
             <form onSubmit={(e) => { e.preventDefault(); go(q || res.q) }} className="mb-6 flex h-12 items-center gap-3 rounded-full border border-gray-300 bg-white px-4">
               <Search className="size-5 text-gray-500" />
               <input defaultValue={res.q} onChange={(e) => setQ(e.target.value)} aria-label="Search" className="min-w-0 flex-1 bg-transparent outline-none" />
