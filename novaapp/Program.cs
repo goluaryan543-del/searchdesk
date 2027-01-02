@@ -17,7 +17,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.3.4";
+        public const string Version = "1.3.5";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]

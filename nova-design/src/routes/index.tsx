@@ -196,6 +196,7 @@ function Home() {
   const dragRef = useRef<{ id: number; x: number } | null>(null)
   const overRef = useRef<number | null>(null)
   const activeRef = useRef(1)
+  const activeKindRef = useRef<string>('dial')
   const [crxBusy, setCrxBusy] = useState(false)
   const [crxPct, setCrxPct] = useState(0)
   const [crxMsg, setCrxMsg] = useState<{ ok: boolean; text: string } | null>(null)
@@ -398,6 +399,7 @@ function Home() {
 
   const current = tabs.find((t) => t.id === active)
   activeRef.current = active
+  activeKindRef.current = current ? current.kind : 'dial'
   const frameRef = useRef<HTMLDivElement>(null)
   const syncRef = useRef<() => void>(() => {})
   const overlayOn = useRef(false)
@@ -573,10 +575,14 @@ function Home() {
       if (m.type === 'toast') { const tt = (m as unknown as { text?: string }).text; if (tt) say(tt); return }
       if (m.type === 'url' && typeof m.value === 'string') {
         const u = m.value
-        setAddr(u)
         setCanBack(!!m.canBack)
         setCanFwd(!!m.canFwd)
-        setTabs((list) => list.map((x) => (x.id === activeRef.current ? { ...x, url: u, kind: 'page' } : x)))
+        // Sirf asli page tab hi url update karta hai. Naya (Speed Dial) tab pichhle page ka
+        // url message le kar khud 'page' ban jata tha — isi se naye tab me purana link chal jata tha.
+        if (activeKindRef.current === 'page') {
+          setAddr(u)
+          setTabs((list) => list.map((x) => (x.id === activeRef.current && x.kind === 'page' ? { ...x, url: u } : x)))
+        }
         return
       }
       if (m.type === 'crxStart') { setCrxBusy(true); setCrxPct(0); setCrxMsg(null); return }
