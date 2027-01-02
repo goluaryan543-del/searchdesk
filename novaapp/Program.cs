@@ -18,7 +18,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.4.0";
+        public const string Version = "1.4.1";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -42,7 +42,6 @@ namespace Nova
         private int _adTotal;
         private int _trackerTotal;
         private readonly Dictionary<string, int[]> _adSites = new Dictionary<string, int[]>();
-        private bool _adSubscribed;
         private DateTime _adLastPost = DateTime.MinValue;
         [DllImport("user32.dll")]
         private static extern bool ReleaseCapture();
@@ -163,6 +162,8 @@ namespace Nova
                 // context menu is allowed. Our handler sets e.Handled = true, so the browser
                 // menu never shows — only our own Chrome-style menu does.
                 ps.AreDefaultContextMenusEnabled = true;
+                _content.CoreWebView2.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
+                _content.CoreWebView2.WebResourceRequested += OnWebResourceRequested;
                 _content.CoreWebView2.PermissionRequested += (s, e) =>
                 {
                     try
@@ -1351,25 +1352,30 @@ namespace Nova
         private static readonly string[] AdPatterns = new[]
         {
             "*doubleclick.net*", "*googlesyndication.com*", "*googleadservices.com*", "*adservice.google.com*",
-            "*pagead2.googlesyndication.com*", "*google-analytics.com*", "*googletagmanager.com*", "*ads.youtube.com*",
-            "*adnxs.com*", "*adnxs-simple.com*", "*taboola.com*", "*outbrain.com*", "*criteo.com*", "*pubmatic.com*",
-            "*rubiconproject.com*", "*quantserve.com*", "*scorecardresearch.com*", "*amazon-adsystem.com*",
+            "*pagead2.googlesyndication.com*", "*ads.youtube.com*", "*youtube.com/pagead*", "*youtube.com/api/stats/ads*",
+            "*youtube.com/get_midroll_info*", "*ads.google.com*",
+            "*adnxs.com*", "*adnxs-simple.com*", "*taboola.com*", "*outbrain.com*", "*criteo.com*", "*criteo.net*", "*pubmatic.com*",
+            "*mgid.com*", "*zemanta.com*", "*smaato.net*", "*adcolony.com*", "*unityads.unity3d.com*",
+            "*rubiconproject.com*", "*amazon-adsystem.com*",
             "*adsafeprotected.com*", "*moatads.com*", "*adsrvr.org*", "*advertising.com*", "*adform.net*",
-            "*bat.bing.com*", "*ads.bing.com*", "*bing.com/ads*", "*clarity.ms*", "*ads.yahoo.com*",
+            "*bat.bing.com*", "*ads.bing.com*", "*bing.com/ads*", "*ads.yahoo.com*",
             "*adroll.com*", "*smartadserver.com*", "*yieldmo.com*", "*casalemedia.com*", "*openx.net*",
             "*33across.com*", "*sharethrough.com*", "*teads.tv*", "*spotxchange.com*", "*2mdn.net*",
             "*ad-delivery.net*", "*adsterra*", "*propellerads*", "*popads.net*", "*revcontent.com*",
+            "*adpushup.com*", "*ezoic.net*", "*mediavine.com*", "*sovrn.com*", "*lijit.com*", "*gumgum.com*",
+            "*triplelift.com*", "*indexww.com*", "*districtm.io*", "*doubleverify.com*", "*iasds01.com*",
         };
 
         private static readonly string[] TrackerPatterns = new[]
         {
             "*google-analytics.com*", "*googletagmanager.com*", "*scorecardresearch.com*", "*quantserve.com*",
             "*clarity.ms*", "*hotjar.com*", "*mixpanel.com*", "*segment.io*", "*segment.com*", "*amplitude.com*",
-            "*facebook.net*tr*", "*facebook.com*tr*", "*analytics.twitter.com*", "*t.co/i*", "*branch.io*",
+            "*facebook.com/tr*", "*facebook.net/tr*", "*fbevents.js*", "*analytics.twitter.com*", "*t.co/i*", "*branch.io*",
             "*fullstory.com*", "*mouseflow.com*", "*crazyegg.com*", "*newrelic.com*", "*nr-data.net*",
             "*sentry.io*", "*bugsnag.com*", "*datadoghq.com*", "*adobedtm.com*", "*demdex.net*",
             "*omtrdc.net*", "*krxd.net*", "*bluekai.com*", "*exelator.com*", "*mathtag.com*", "*rlcdn.com*",
             "*crwdcntrl.net*", "*pippio.com*", "*contextweb.com*", "*agkn.com*", "*liadm.com*",
+            "*mc.yandex.ru*", "*statcounter.com*", "*histats.com*", "*getclicky.com*", "*cloudflareinsights.com*",
         };
 
         // Location: asli GPS kabhi nahi jaata — site ko shehar-level (Patna, India) location milta hai.
@@ -1420,73 +1426,76 @@ namespace Nova
 })()
 """;
 
-        private static bool IsAdUrl(string url)
+        private static bool MatchesAny(string url, string[] patterns)
         {
             if (string.IsNullOrEmpty(url)) return false;
-            foreach (var pat in AdPatterns)
+            foreach (var pat in patterns)
             {
-                string core = pat.Trim('*');
+                // saare '*' hata kar substring se match karo (pehle sirf kinare ka '*' hat ta tha,
+                // isliye "*facebook.com*tr*" jaisa pattern kabhi match nahi karta tha)
+                string core = pat.Replace("*", "");
                 if (core.Length > 0 && url.IndexOf(core, StringComparison.OrdinalIgnoreCase) >= 0) return true;
             }
             return false;
         }
 
-        private static bool IsTrackerUrl(string url)
-        {
-            if (string.IsNullOrEmpty(url)) return false;
-            foreach (var pat in TrackerPatterns)
-            {
-                string core = pat.Trim('*');
-                if (core.Length > 0 && url.IndexOf(core, StringComparison.OrdinalIgnoreCase) >= 0) return true;
-            }
-            return false;
-        }
+        private static bool IsAdUrl(string url) { return MatchesAny(url, AdPatterns); }
 
-        // Har blocked ad request ko count karo (DuckDuckGo jaisa Protections Report).
-        private void SubscribeAdEvents()
+        private static bool IsTrackerUrl(string url) { return MatchesAny(url, TrackerPatterns); }
+
+        // WebView2 ka apna request hook: yahi asli blocking karta hai.
+        // (CDP ka Network.setBlockedURLs WebView2 me chup-chaap kuch nahi karta — isliye ye raasta.)
+        private void OnWebResourceRequested(object sender, CoreWebView2WebResourceRequestedEventArgs e)
         {
-            if (_adSubscribed || _content.CoreWebView2 == null) return;
-            _adSubscribed = true;
             try
             {
-                var recv = _content.CoreWebView2.GetDevToolsProtocolEventReceiver("Network.requestWillBeSent");
-                recv.DevToolsProtocolEventReceived += (s, e) =>
-                {
-                    try
-                    {
-                        using (var doc = JsonDocument.Parse(e.ParameterObjectAsJson))
-                        {
-                            var root = doc.RootElement;
-                            if (!root.TryGetProperty("request", out var req)) return;
-                            string url = req.TryGetProperty("url", out var u) ? (u.GetString() ?? "") : "";
-                            string docUrl = root.TryGetProperty("documentURL", out var d) ? (d.GetString() ?? "") : "";
-                            bool isTracker = IsTrackerUrl(url);
-                            bool isAd = !isTracker && IsAdUrl(url);
-                            if (!isAd && !isTracker) return;
-                            if (isTracker && !_blockTrackers) return;
-                            if (isAd && !_blockAds) return;
-                            string host = "";
-                            try { host = new Uri(docUrl).Host; } catch { }
-                            if (host.Length == 0) { try { host = new Uri(url).Host; } catch { } }
-                            if (host.StartsWith("www.")) host = host.Substring(4);
-                            if (isTracker) _trackerTotal++; else _adTotal++;
-                            if (host.Length > 0)
-                            {
-                                int[] c;
-                                if (!_adSites.TryGetValue(host, out c)) { c = new int[2]; _adSites[host] = c; }
-                                if (isTracker) c[1]++; else c[0]++;
-                            }
-                            if ((DateTime.UtcNow - _adLastPost).TotalMilliseconds > 600)
-                            {
-                                _adLastPost = DateTime.UtcNow;
-                                PostProtections();
-                            }
-                        }
-                    }
-                    catch { }
-                };
+                string url = e.Request.Uri ?? "";
+                bool isTracker = IsTrackerUrl(url);
+                bool isAd = !isTracker && IsAdUrl(url);
+                if (!isAd && !isTracker) return;
+                if (isTracker && !_blockTrackers) return;
+                if (isAd && !_blockAds) return;
+                string docUrl = _content.CoreWebView2 != null ? (_content.CoreWebView2.Source ?? "") : "";
+                try { if (e.Request.Headers.Contains("Referer")) docUrl = e.Request.Headers.GetHeader("Referer"); } catch { }
+                CountBlocked(isTracker, url, docUrl);
+                e.Response = _content.CoreWebView2.Environment.CreateWebResourceResponse(null, 403, "Blocked", "");
             }
             catch { }
+        }
+
+        private void CountBlocked(bool isTracker, string url, string docUrl)
+        {
+            string host = "";
+            try { host = new Uri(docUrl).Host; } catch { }
+            if (host.Length == 0) { try { host = new Uri(url).Host; } catch { } }
+            if (host.StartsWith("www.")) host = host.Substring(4);
+            if (isTracker) _trackerTotal++; else _adTotal++;
+            if (host.Length > 0)
+            {
+                int[] c;
+                if (!_adSites.TryGetValue(host, out c)) { c = new int[2]; _adSites[host] = c; }
+                if (isTracker) c[1]++; else c[0]++;
+            }
+            ScheduleProtectionsPost();
+        }
+
+        private bool _adPostPending;
+        private void ScheduleProtectionsPost()
+        {
+            if ((DateTime.UtcNow - _adLastPost).TotalMilliseconds > 600)
+            {
+                _adLastPost = DateTime.UtcNow;
+                PostProtections();
+                return;
+            }
+            if (_adPostPending) return;
+            _adPostPending = true;
+            // aakhri blocked request ke baad bhi count UI tak pahunche
+            Task.Delay(700).ContinueWith(_ =>
+            {
+                _adPostPending = false;
+                try { _chrome.BeginInvoke(new Action(() => { _adLastPost = DateTime.UtcNow; PostProtections(); })); } catch { }
+            });
         }
 
         private void PostProtections()
@@ -1515,13 +1524,6 @@ namespace Nova
             try
             {
                 if (_content.CoreWebView2 == null) return;
-                await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Network.enable", "{}");
-                SubscribeAdEvents();
-                var blocked = new List<string>();
-                if (_blockAds) blocked.AddRange(AdPatterns);
-                if (_blockTrackers) blocked.AddRange(TrackerPatterns);
-                string urls = JsonSerializer.Serialize(blocked);
-                await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Network.setBlockedURLs", "{\"urls\":" + urls + "}");
                 if (_blockTrackers)
                 {
                     string geo = "{\"latitude\":" + GeoLat.ToString(System.Globalization.CultureInfo.InvariantCulture) +
