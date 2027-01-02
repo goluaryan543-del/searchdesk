@@ -178,6 +178,11 @@ function Home() {
     hostPost({ type: 'blockAds', on: blockAds })
     hostPost({ type: 'getProtections' })
   }, [blockAds])
+  useEffect(() => {
+    // Block trackers on: tracker domains block + location (GPS) hamesha shehar-level fallback
+    hostPost({ type: 'blockTrackers', on: blockTrackers })
+    hostPost({ type: 'getProtections' })
+  }, [blockTrackers])
   const T = THEMES[theme]
   const [appOn, setAppOn] = useState<Record<string, boolean>>(() => Object.fromEntries(APPS.map((a) => [a.id, a.on])))
   const [toolOn, setToolOn] = useState<Record<string, boolean>>(() => Object.fromEntries(TOOLS.map((t) => [t.id, t.on])))
@@ -412,7 +417,7 @@ function Home() {
   const syncRef = useRef<() => void>(() => {})
   const overlayOn = useRef(false)
   const [pageShot, setPageShot] = useState<string | null>(null)
-  const [prot, setProt] = useState<{ total: number; sites: { host: string; count: number }[] }>({ total: 0, sites: [] })
+  const [prot, setProt] = useState<{ total: number; ads: number; trackers: number; sites: { host: string; ads: number; trackers: number; count: number }[] }>({ total: 0, ads: 0, trackers: 0, sites: [] })
   const [protTab, setProtTab] = useState<'summary' | 'details'>('details')
   const [protOpen, setProtOpen] = useState(true)
 
@@ -564,8 +569,8 @@ function Home() {
       if (!m) return
       if (m.type === 'pageShot') { setPageShot(typeof m.data === 'string' ? m.data : null); return }
       if (m.type === 'protections') {
-        const pm = m as unknown as { total?: number; sites?: { host: string; count: number }[] }
-        setProt({ total: pm.total || 0, sites: pm.sites || [] })
+        const pm = m as unknown as { total?: number; ads?: number; trackers?: number; sites?: { host: string; ads: number; trackers: number; count: number }[] }
+        setProt({ total: pm.total || 0, ads: (pm as unknown as { ads?: number }).ads || 0, trackers: (pm as unknown as { trackers?: number }).trackers || 0, sites: pm.sites || [] })
         return
       }
       if (m.type === 'crawlResults') {
@@ -1170,6 +1175,10 @@ function Home() {
                       <>
                         <div className="mt-3 text-[44px] leading-none font-semibold">{prot.total}</div>
                         <div className="mt-1 text-[17px] text-gray-600">Tracking attempts blocked</div>
+                        <div className="mt-3 flex gap-2 text-[14px]">
+                          <span className="rounded-full bg-gray-100 px-3 py-1"><b>{prot.ads}</b> ads blocked</span>
+                          <span className="rounded-full bg-gray-100 px-3 py-1"><b>{prot.trackers}</b> trackers blocked</span>
+                        </div>
                       </>
                     ) : (
                       <div className="mt-3 text-[17px] text-gray-600">No recent tracking activity</div>
@@ -1188,14 +1197,14 @@ function Home() {
                               <span className="grid size-9 place-items-center rounded-xl bg-gray-100 text-[15px] font-bold text-gray-700">{sp.host.slice(0, 1).toUpperCase()}</span>
                               <div className="min-w-0 flex-1">
                                 <div className="truncate text-[15px] font-medium">{sp.host}</div>
-                                <div className="text-[13px] text-emerald-600">✓ {sp.count} tracking attempt{sp.count === 1 ? '' : 's'} blocked</div>
+                                <div className="text-[13px] text-emerald-600">✓ {sp.count} blocked{sp.ads > 0 ? ` · ${sp.ads} ads` : ''}{sp.trackers > 0 ? ` · ${sp.trackers} trackers` : ''}</div>
                               </div>
                             </li>
                           ))}
                         </ul>
                       )
                     ) : (
-                      <p className="mt-5 text-[15px] text-gray-500">{blockAds ? 'Ad aur tracker requests block ho rahe hain — har page pe.' : 'Block ads setting band hai, isliye kuch block nahi ho raha.'}</p>
+                      <p className="mt-5 text-[15px] text-gray-500">{blockAds || blockTrackers ? 'Ads aur tracker requests block ho rahe hain — har page pe.' : 'Block ads aur Block trackers dono band hain, isliye kuch block nahi ho raha.'}{blockTrackers ? ' Location hamesha shehar-level (Patna, India) jaati hai — asli GPS nahi.' : ''}</p>
                     )}
                   </>
                 )}

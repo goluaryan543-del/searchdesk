@@ -18,7 +18,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.3.7";
+        public const string Version = "1.3.8";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -38,8 +38,10 @@ namespace Nova
         private readonly WebView2 _side = new WebView2();     // a sidebar app (real site, no iframe)
         private TaskCompletionSource<bool> _sideNav;
         private bool _blockAds = true;
+        private bool _blockTrackers = true;
         private int _adTotal;
-        private readonly Dictionary<string, int> _adSites = new Dictionary<string, int>();
+        private int _trackerTotal;
+        private readonly Dictionary<string, int[]> _adSites = new Dictionary<string, int[]>();
         private bool _adSubscribed;
         private DateTime _adLastPost = DateTime.MinValue;
         [DllImport("user32.dll")]
@@ -127,6 +129,20 @@ namespace Nova
                 // context menu is allowed. Our handler sets e.Handled = true, so the browser
                 // menu never shows — only our own Chrome-style menu does.
                 ps.AreDefaultContextMenusEnabled = true;
+                _content.CoreWebView2.PermissionRequested += (s, e) =>
+                {
+                    try
+                    {
+                        if (e.PermissionKind == CoreWebView2PermissionKind.Geolocation && _blockTrackers)
+                        {
+                            // Asli location kabhi nahi: site ko shehar-level fallback location do.
+                            e.State = CoreWebView2PermissionState.Allow;
+                            e.Handled = true;
+                            ApplyGeoOverride();
+                        }
+                    }
+                    catch { }
+                };
                 _content.CoreWebView2.NewWindowRequested += (s, e) =>
                 {
                     e.Handled = true;
@@ -149,7 +165,7 @@ namespace Nova
                     }
                     catch { }
                 };
-                _content.CoreWebView2.NavigationCompleted += (s, e) => { SendUrl(); ApplyAdCosmetic(); };
+                _content.CoreWebView2.NavigationCompleted += (s, e) => { SendUrl(); ApplyAdCosmetic(); if (_blockTrackers) ApplyGeoOverride(); };
                 _content.CoreWebView2.DownloadStarting += (s, e) =>
                 {
                     // A Chrome Web Store install inside the page arrives as a .crx download;
@@ -385,6 +401,11 @@ namespace Nova
                                 _pageShown = true;
                                 ApplyFrame();
                             }
+                            break;
+                        case "blockTrackers":
+                            _blockTrackers = root.TryGetProperty("on", out var btOn) && btOn.ValueKind == JsonValueKind.True;
+                            ApplyAdBlock();
+                            if (_blockTrackers) ApplyGeoOverride();
                             break;
                         case "getProtections":
                             PostProtections();
@@ -1306,6 +1327,38 @@ namespace Nova
             "*ad-delivery.net*", "*adsterra*", "*propellerads*", "*popads.net*", "*revcontent.com*",
         };
 
+        private static readonly string[] TrackerPatterns = new[]
+        {
+            "*google-analytics.com*", "*googletagmanager.com*", "*scorecardresearch.com*", "*quantserve.com*",
+            "*clarity.ms*", "*hotjar.com*", "*mixpanel.com*", "*segment.io*", "*segment.com*", "*amplitude.com*",
+            "*facebook.net*tr*", "*facebook.com*tr*", "*analytics.twitter.com*", "*t.co/i*", "*branch.io*",
+            "*fullstory.com*", "*mouseflow.com*", "*crazyegg.com*", "*newrelic.com*", "*nr-data.net*",
+            "*sentry.io*", "*bugsnag.com*", "*datadoghq.com*", "*adobedtm.com*", "*demdex.net*",
+            "*omtrdc.net*", "*krxd.net*", "*bluekai.com*", "*exelator.com*", "*mathtag.com*", "*rlcdn.com*",
+            "*crwdcntrl.net*", "*pippio.com*", "*contextweb.com*", "*agkn.com*", "*liadm.com*",
+        };
+
+        // Location: asli GPS kabhi nahi jaata — site ko shehar-level (Patna, India) location milta hai.
+        private const double GeoLat = 25.5941;
+        private const double GeoLng = 85.1376;
+
+        private const string GeoOverrideJs = """
+(function(){
+  if (window.__nvGeo) return 'skip';
+  window.__nvGeo = 1;
+  var c = { latitude: 25.5941, longitude: 85.1376, accuracy: 5000, altitude: null, altitudeAccuracy: null, heading: null, speed: null };
+  function pos(){ return { coords: c, timestamp: Date.now() }; }
+  try {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition = function(ok){ setTimeout(function(){ try { ok(pos()); } catch(e){} }, 40); };
+      navigator.geolocation.watchPosition = function(ok){ setTimeout(function(){ try { ok(pos()); } catch(e){} }, 40); return 1; };
+      navigator.geolocation.clearWatch = function(){};
+    }
+  } catch(e){}
+  return 'ok';
+})()
+""";
+
         private const string AdCosmeticJs = """
 (function(){
   if (window.__nvAdBlock) return 'skip';
@@ -1344,6 +1397,17 @@ namespace Nova
             return false;
         }
 
+        private static bool IsTrackerUrl(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return false;
+            foreach (var pat in TrackerPatterns)
+            {
+                string core = pat.Trim('*');
+                if (core.Length > 0 && url.IndexOf(core, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            }
+            return false;
+        }
+
         // Har blocked ad request ko count karo (DuckDuckGo jaisa Protections Report).
         private void SubscribeAdEvents()
         {
@@ -1362,17 +1426,21 @@ namespace Nova
                             if (!root.TryGetProperty("request", out var req)) return;
                             string url = req.TryGetProperty("url", out var u) ? (u.GetString() ?? "") : "";
                             string docUrl = root.TryGetProperty("documentURL", out var d) ? (d.GetString() ?? "") : "";
-                            if (!IsAdUrl(url)) return;
+                            bool isTracker = IsTrackerUrl(url);
+                            bool isAd = !isTracker && IsAdUrl(url);
+                            if (!isAd && !isTracker) return;
+                            if (isTracker && !_blockTrackers) return;
+                            if (isAd && !_blockAds) return;
                             string host = "";
                             try { host = new Uri(docUrl).Host; } catch { }
                             if (host.Length == 0) { try { host = new Uri(url).Host; } catch { } }
                             if (host.StartsWith("www.")) host = host.Substring(4);
-                            _adTotal++;
+                            if (isTracker) _trackerTotal++; else _adTotal++;
                             if (host.Length > 0)
                             {
-                                int c;
-                                _adSites.TryGetValue(host, out c);
-                                _adSites[host] = c + 1;
+                                int[] c;
+                                if (!_adSites.TryGetValue(host, out c)) { c = new int[2]; _adSites[host] = c; }
+                                if (isTracker) c[1]++; else c[0]++;
                             }
                             if ((DateTime.UtcNow - _adLastPost).TotalMilliseconds > 600)
                             {
@@ -1392,14 +1460,17 @@ namespace Nova
             try
             {
                 if (_chrome.CoreWebView2 == null) return;
-                var sites = _adSites.OrderByDescending(k => k.Value).Take(10)
-                    .Select(k => new { host = k.Key, count = k.Value }).ToList();
+                var sites = _adSites.OrderByDescending(k => k.Value[0] + k.Value[1]).Take(10)
+                    .Select(k => new { host = k.Key, ads = k.Value[0], trackers = k.Value[1], count = k.Value[0] + k.Value[1] }).ToList();
                 _chrome.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new
                 {
                     type = "protections",
-                    total = _adTotal,
+                    total = _adTotal + _trackerTotal,
+                    ads = _adTotal,
+                    trackers = _trackerTotal,
                     sites,
                     on = _blockAds,
+                    onTrackers = _blockTrackers,
                 }));
             }
             catch { }
@@ -1412,8 +1483,31 @@ namespace Nova
                 if (_content.CoreWebView2 == null) return;
                 await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Network.enable", "{}");
                 SubscribeAdEvents();
-                string urls = _blockAds ? JsonSerializer.Serialize(AdPatterns) : "[]";
+                var blocked = new List<string>();
+                if (_blockAds) blocked.AddRange(AdPatterns);
+                if (_blockTrackers) blocked.AddRange(TrackerPatterns);
+                string urls = JsonSerializer.Serialize(blocked);
                 await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Network.setBlockedURLs", "{\"urls\":" + urls + "}");
+                if (_blockTrackers)
+                {
+                    string geo = "{\"latitude\":" + GeoLat.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+                        ",\"longitude\":" + GeoLng.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"accuracy\":5000}";
+                    await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Emulation.setGeolocationOverride", geo);
+                }
+                else
+                {
+                    try { await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Emulation.clearGeolocationOverride", "{}"); } catch { }
+                }
+            }
+            catch { }
+        }
+
+        private async void ApplyGeoOverride()
+        {
+            try
+            {
+                if (_content.CoreWebView2 == null || !_blockTrackers) return;
+                await _content.CoreWebView2.ExecuteScriptAsync(GeoOverrideJs);
             }
             catch { }
         }
