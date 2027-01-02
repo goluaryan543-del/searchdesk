@@ -17,7 +17,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.3.0";
+        public const string Version = "1.3.1";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -1271,6 +1271,7 @@ namespace Nova
 """;
 
         // Crawl Search: DuckDuckGo se results background me laao, design unhe apne page pe dikhata hai.
+        // DDG ka html endpoint aksar bot-challenge (anomaly) deta hai, isliye fallback Bing.
         private async Task CrawlSearchAsync(string id, string q)
         {
             var items = new List<object>();
@@ -1282,21 +1283,56 @@ namespace Nova
                     http.Timeout = TimeSpan.FromSeconds(20);
                     http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent",
                         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
-                    http.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "text/html,application/xhtml+xml");
+                    http.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
                     http.DefaultRequestHeaders.TryAddWithoutValidation("Accept-Language", "en-US,en;q=0.9");
-                    string html = await http.GetStringAsync("https://html.duckduckgo.com/html/?q=" + Uri.EscapeDataString(q));
-                    var re = new Regex("<a[^>]*class=\"result__a\"[^>]*href=\"([^\"]+)\"[^>]*>([\\s\\S]*?)</a>[\\s\\S]*?(?:class=\"result__snippet\"[^>]*>([\\s\\S]*?)</a>)?");
-                    foreach (Match m in re.Matches(html))
+                    // 1) DuckDuckGo html
+                    try
                     {
-                        if (items.Count >= 12) break;
-                        string url = DecodeHtml(m.Groups[1].Value);
-                        var u = Regex.Match(url, "[?&]uddg=([^&]+)");
-                        if (u.Success) { try { url = Uri.UnescapeDataString(u.Groups[1].Value); } catch { } }
-                        if (url.StartsWith("//")) url = "https:" + url;
-                        string title = DecodeHtml(Regex.Replace(m.Groups[2].Value, "<[^>]+>", ""));
-                        string snip = DecodeHtml(Regex.Replace(m.Groups[3].Value ?? "", "<[^>]+>", ""));
-                        if (title.Length == 0 || url.Length == 0) continue;
-                        items.Add(new { title, url, snippet = snip });
+                        string ddg = await http.GetStringAsync("https://html.duckduckgo.com/html/?q=" + Uri.EscapeDataString(q));
+                        var re = new Regex("<a[^>]*class=\"result__a\"[^>]*href=\"([^\"]+)\"[^>]*>([\\s\\S]*?)</a>[\\s\\S]*?(?:class=\"result__snippet\"[^>]*>([\\s\\S]*?)</a>)?");
+                        foreach (Match m in re.Matches(ddg))
+                        {
+                            if (items.Count >= 12) break;
+                            string url = DecodeHtml(m.Groups[1].Value);
+                            var u = Regex.Match(url, "[?&]uddg=([^&]+)");
+                            if (u.Success) { try { url = Uri.UnescapeDataString(u.Groups[1].Value); } catch { } }
+                            if (url.StartsWith("//")) url = "https:" + url;
+                            string title = DecodeHtml(Regex.Replace(m.Groups[2].Value, "<[^>]+>", ""));
+                            string snip = DecodeHtml(Regex.Replace(m.Groups[3].Value ?? "", "<[^>]+>", ""));
+                            if (title.Length == 0 || url.Length == 0) continue;
+                            items.Add(new { title, url, snippet = snip });
+                        }
+                    }
+                    catch { }
+                    // 2) Bing (works when DDG shows its bot challenge)
+                    if (items.Count == 0)
+                    {
+                        string bing = await http.GetStringAsync("https://www.bing.com/search?q=" + Uri.EscapeDataString(q) + "&setlang=en");
+                        foreach (Match b in Regex.Matches(bing, "<li class=\"b_algo\".*?</li>", RegexOptions.Singleline))
+                        {
+                            if (items.Count >= 12) break;
+                            string blk = b.Value;
+                            var hm = Regex.Match(blk, "<h2[^>]*>\\s*<a[^>]*href=\"([^\"]+)\"[^>]*>([\\s\\S]*?)</a>", RegexOptions.Singleline);
+                            if (!hm.Success) continue;
+                            string url = DecodeHtml(hm.Groups[1].Value);
+                            // bing redirect: /ck/a?...&u=a1<base64url>
+                            var um = Regex.Match(url, "[?&]u=a1([^&]+)");
+                            if (um.Success)
+                            {
+                                try
+                                {
+                                    string bs = um.Groups[1].Value.Replace('-', '+').Replace('_', '/');
+                                    while (bs.Length % 4 != 0) bs += "=";
+                                    url = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(bs));
+                                }
+                                catch { }
+                            }
+                            string title = DecodeHtml(Regex.Replace(hm.Groups[2].Value, "<[^>]+>", ""));
+                            var sm = Regex.Match(blk, "<p[^>]*>([\\s\\S]*?)</p>", RegexOptions.Singleline);
+                            string snip = sm.Success ? DecodeHtml(Regex.Replace(sm.Groups[1].Value, "<[^>]+>", "")) : "";
+                            if (title.Length == 0 || url.Length == 0) continue;
+                            items.Add(new { title, url, snippet = snip });
+                        }
                     }
                 }
                 if (items.Count == 0) err = "Koi result nahi mila.";
