@@ -22,7 +22,8 @@ body,
   flex: 0 0 auto;
   position: relative;
   z-index: 40;
-  overflow: hidden;
+  /* overflow hidden nahi — zoom popover toolbar ke neeche page ke upar khulta hai */
+  overflow: visible;
   contain: layout;
 }
 .nv-topbar > * {

@@ -14,7 +14,6 @@ import {
   Smile,
   Sparkles,
   Square,
-  Sun,
   X,
   Box,
   EllipsisVertical,
@@ -207,7 +206,6 @@ function Home() {
   const [pageMenu, setPageMenu] = useState<{ x: number; y: number; canBack: boolean; canFwd: boolean; url: string } | null>(null)
   const [extCard, setExtCard] = useState<{ id: string; name: string; icon?: string; version?: string; desc?: string; popup?: string; perms?: string[] } | null>(null)
   const [spin, setSpin] = useState(false)
-  const [temp] = useState(18)
   const [panel, setPanel] = useState<'none' | 'setup' | 'ai'>('none')
   const [theme, setTheme] = useState<ThemeId>('winterfest')
   const [wall, setWall] = useState(0)
@@ -1243,15 +1241,6 @@ function Home() {
         )}
         {isDial ? (
           <>
-            {/* weather */}
-            <div className="absolute top-3 left-3.5 text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.5)]">
-              <div className="text-[17px] font-semibold">Patna</div>
-              <div className="mt-1 flex items-center gap-2 text-[17px] font-semibold">
-                <Sun className="size-[18px]" />
-                {temp} °C
-              </div>
-            </div>
-
             <div className="mx-auto flex w-full max-w-[1320px] flex-col items-center px-5 pt-16 pb-10 sm:pt-[170px]" style={{ zoom }}>
               <div className="anim-pop flex w-full flex-col items-center">
                 <div role="tablist" aria-label="Search engine" className="relative mb-6 flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full border border-white/30 bg-black/25 p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.25)] backdrop-blur-xl">
