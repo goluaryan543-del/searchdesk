@@ -1221,7 +1221,7 @@ function Home() {
                       ) : (
                         <ul className="mt-4 space-y-2">
                           {prot.sites.map((sp, i) => (
-                            <li key={sp.host} className="row-in flex items-center gap-3 rounded-2xl bg-gray-50 px-3 py-2.5" style={{ animationDelay: `${i * 40}ms` }}>
+                            <li key={sp.host} className="row-in flex items-center gap-3 rounded-2xl bg-gray-50 px-3 py-2.5 transition duration-200 hover:-translate-y-0.5 hover:bg-gray-100 hover:shadow-[0_4px_14px_rgba(0,0,0,0.08)]" style={{ animationDelay: `${i * 40}ms` }}>
                               <Favicon domain={sp.host} label={sp.host} />
                               <div className="min-w-0 flex-1">
                                 <div className="truncate text-[15px] font-semibold text-gray-900">{sp.host}</div>
@@ -1243,7 +1243,7 @@ function Home() {
                           {prot.entities.map((en, i) => {
                             const max = Math.max(1, prot.entities[0]?.count || 1)
                             return (
-                              <li key={en.name} className="row-in flex items-center gap-3 rounded-2xl bg-gray-50 px-3 py-2.5" style={{ animationDelay: `${i * 40}ms` }}>
+                              <li key={en.name} className="row-in flex items-center gap-3 rounded-2xl bg-gray-50 px-3 py-2.5 transition duration-200 hover:-translate-y-0.5 hover:bg-gray-100 hover:shadow-[0_4px_14px_rgba(0,0,0,0.08)]" style={{ animationDelay: `${i * 40}ms` }}>
                                 <Favicon domain={en.domain || en.name} label={en.name} />
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-center gap-2">
@@ -1251,7 +1251,7 @@ function Home() {
                                     <span className="ml-auto shrink-0 text-[14px] font-semibold text-gray-700">{en.count}</span>
                                   </div>
                                   <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-gray-200">
-                                    <span className="block h-full rounded-full bg-emerald-500" style={{ width: `${Math.max(8, Math.round((en.count / max) * 100))}%` }} />
+                                    <span className="bar-grow block h-full rounded-full bg-emerald-500" style={{ width: `${Math.max(8, Math.round((en.count / max) * 100))}%`, animationDelay: `${120 + i * 50}ms` }} />
                                   </span>
                                 </div>
                               </li>
@@ -1564,16 +1564,22 @@ function ToolBtn({ label, children, onClick, dim, small, className = '' }: { lab
 
 // Company/site ka asli logo (favicon); na mile to letter avatar
 function Favicon({ domain, label, size = 'size-9' }: { domain?: string; label: string; size?: string }) {
-  const [bad, setBad] = useState(false)
-  if (domain && !bad) {
+  const [step, setStep] = useState(0)
+  const sources = domain
+    ? [
+        `https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(domain)}`,
+        `https://icons.duckduckgo.com/ip3/${encodeURIComponent(domain)}.ico`,
+      ]
+    : []
+  if (domain && step < sources.length) {
     return (
       <span className={`grid ${size} shrink-0 place-items-center overflow-hidden rounded-[10px] border border-gray-200 bg-white`}>
         <img
-          src={`https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(domain)}`}
+          src={sources[step]}
           alt=""
           draggable={false}
-          onError={() => setBad(true)}
-          className="size-[60%] object-contain"
+          onError={() => setStep((n) => n + 1)}
+          className="size-[62%] object-contain"
         />
       </span>
     )
