@@ -17,7 +17,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.2.7";
+        public const string Version = "1.2.8";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -532,6 +532,39 @@ namespace Nova
             public List<string> Perms = new List<string>();
         }
 
+        // "__MSG_extName__" -> the real name from _locales/<lang>/messages.json
+        private static string ResolveMsg(string dir, string token)
+        {
+            try
+            {
+                string key = token.Replace("__MSG_", "").Replace("__", "");
+                string[] langs = { "en", "en_US", "en_GB" };
+                string json = "";
+                foreach (var l in langs)
+                {
+                    string f = Path.Combine(dir, "_locales", l, "messages.json");
+                    if (File.Exists(f)) { json = File.ReadAllText(f); break; }
+                }
+                if (json.Length == 0)
+                {
+                    string loc = Path.Combine(dir, "_locales");
+                    if (Directory.Exists(loc))
+                    {
+                        foreach (var d2 in Directory.GetDirectories(loc))
+                        {
+                            string f = Path.Combine(d2, "messages.json");
+                            if (File.Exists(f)) { json = File.ReadAllText(f); break; }
+                        }
+                    }
+                }
+                if (json.Length == 0) return "";
+                var m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*\\{[^}]*\"message\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"", RegexOptions.IgnoreCase);
+                if (m.Success) return Regex.Unescape(m.Groups[1].Value);
+            }
+            catch { }
+            return "";
+        }
+
         // Unpack a downloaded CRX (zip after a small header) so we can show its real
         // icon, name, version and popup page.
         private ExtInfo ExtractCrx(string crxPath, string id)
@@ -576,10 +609,10 @@ namespace Nova
                 return m.Success ? m.Groups[1].Value : "";
             };
             info.Name = grab("name");
-            if (info.Name.StartsWith("__MSG_")) info.Name = "";
+            if (info.Name.StartsWith("__MSG_")) info.Name = ResolveMsg(dir, info.Name);
             info.Version = grab("version");
             info.Desc = grab("description");
-            if (info.Desc.StartsWith("__MSG_")) info.Desc = "";
+            if (info.Desc.StartsWith("__MSG_")) info.Desc = ResolveMsg(dir, info.Desc);
             info.Popup = grab("default_popup");
             // permissions: the "permissions" array
             var pm = Regex.Match(manifest, "\"permissions\"\\s*:\\s*\\[([^\\]]*)\\]");

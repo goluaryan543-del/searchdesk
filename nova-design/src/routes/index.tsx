@@ -158,6 +158,7 @@ function Home() {
   const [toast, setToast] = useState('')
   const [extra, setExtra] = useState<{ name: string; url: string }[]>([])
   const [pageMenu, setPageMenu] = useState<{ x: number; y: number; canBack: boolean; canFwd: boolean; url: string } | null>(null)
+  const [extCard, setExtCard] = useState<{ id: string; name: string; icon?: string; version?: string; desc?: string; popup?: string; perms?: string[] } | null>(null)
   const [spin, setSpin] = useState(false)
   const [temp] = useState(18)
   const [panel, setPanel] = useState<'none' | 'setup' | 'ai'>('none')
@@ -605,15 +606,18 @@ function Home() {
     else host.postMessage(JSON.stringify({ type: 'hide' }))
   }, [active, tabs])
 
-  function openExtPopup(x: { id: string; name: string; popup?: string }) {
-    if (!x.popup) { say(`${x.name}: is extension me popup page nahi hai`); return }
+  function openExtPopup(x: { id: string; name: string; icon?: string; version?: string; desc?: string; popup?: string; perms?: string[] }) {
+    setExtCard(x)
+  }
+  function tryExtPopupPage(x: { id: string; popup?: string }) {
+    if (!x.popup) { say('Is extension me popup page nahi hai'); return }
     const url = `https://nova-ext/${x.id}/${x.popup.replace(/^\/+/, '')}`
     const d = window.devicePixelRatio || 1
     const w = Math.round(400 * d)
     const h = Math.round(520 * d)
     const px = Math.max(8, Math.round((window.innerWidth - 420) * d))
     hostPost({ type: 'extPopup', url, x: px, y: Math.round(112 * d), w, h })
-    say(`${x.name} popup khul raha hai — WebView2 me extension code nahi chalta, sirf popup page dikhega`)
+    say('Popup page khul raha hai — chrome APIs na hone se kai popups khali dikhte hain')
   }
   useEffect(() => {
     (window as unknown as { __nvOpenExtPopup?: (e: { id: string; name: string; popup?: string }) => void }).__nvOpenExtPopup = openExtPopup
@@ -1231,6 +1235,26 @@ function Home() {
       <MediaDownloader open={mediaOpen} onClose={() => setMediaOpen(false)} anchor={mediaBtn} accent={T.accent} onSaved={(n) => { say(`Saved ${n}`); setDownloads((d) => [{ id: Date.now(), name: n, status: 'Completed', ok: true }, ...d]) }} />
       <ExtensionsMenu open={extOpen} onClose={() => setExtOpen(false)} anchor={extBtn} exts={exts} setExts={setExts} accent={T.accent} say={say} onInstall={installExtension} busy={crxBusy} pct={crxPct} msg={crxMsg} storeId={(/([a-p]{32})/.exec(addr) || [])[1] || ''} />
       <SiteMenu open={menuOpen} onClose={() => setMenuOpen(false)} anchor={menuBtn} accent={T.accent} onSettings={() => setPanel('setup')} say={say} />
+
+      {extCard && (
+        <div role="dialog" aria-label={`${extCard.name} details`} className="anim-pop fixed top-[108px] right-4 z-[85] w-[340px] rounded-2xl border border-black/10 bg-white p-4 shadow-[0_16px_50px_rgba(0,0,0,0.28)]">
+          <div className="flex items-start gap-3">
+            {extCard.icon ? <img src={extCard.icon} alt="" className="size-12 shrink-0 rounded-xl object-contain" /> : <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-gray-100 text-lg font-bold">{extCard.name.slice(0, 1).toUpperCase()}</span>}
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[16px] font-semibold">{extCard.name}</div>
+              <div className="truncate text-[12px] text-gray-500">{extCard.version ? 'v' + extCard.version + ' · ' : ''}{extCard.id}</div>
+            </div>
+            <button type="button" aria-label="Close" onClick={() => setExtCard(null)} className="grid size-8 place-items-center rounded-lg hover:bg-gray-100"><X className="size-4" /></button>
+          </div>
+          {extCard.desc && <p className="mt-3 text-[13px] leading-snug text-gray-700">{extCard.desc}</p>}
+          <p className="mt-2 text-[12px] text-gray-500">Permissions: {(extCard.perms && extCard.perms.length ? extCard.perms : ['(none listed)']).join(', ')}</p>
+          <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-2 text-[12px] leading-snug text-amber-800">WebView2 me Chrome extension ka code nahi chalta (chrome.* APIs nahi hote), isliye iska popup/kaam yahan nahi chalega.</p>
+          <div className="mt-3 flex gap-2">
+            <button type="button" onClick={() => { tryExtPopupPage(extCard); setExtCard(null) }} className="h-9 flex-1 rounded-lg bg-gray-100 text-[13px] font-medium text-gray-800 hover:bg-gray-200">Popup page try karo</button>
+            <button type="button" onClick={() => { setExts((l) => l.filter((e) => e.id !== extCard.id)); say(`${extCard.name} removed`); setExtCard(null) }} className="h-9 rounded-lg px-3 text-[13px] font-medium text-red-600 hover:bg-red-50">Remove</button>
+          </div>
+        </div>
+      )}
 
       {pageMenu && (
         <div data-page-menu="1" role="menu" aria-label="Page menu" className="anim-pop fixed z-[80] w-[300px] overflow-hidden rounded-xl border border-black/10 bg-white py-1.5 text-[15px] text-gray-900 shadow-[0_12px_40px_rgba(0,0,0,0.25)]" style={{ left: pageMenu.x, top: pageMenu.y }}>
