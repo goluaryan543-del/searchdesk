@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 
-export type Result = { title: string; url: string; snippet: string }
+export type Result = { title: string; url: string; snippet: string; thumb?: string; page?: string }
 
 function decode(s: string) {
   return s

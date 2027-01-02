@@ -297,11 +297,11 @@ function Home() {
     setToast(m)
     setTimeout(() => setToast(''), 1700)
   }
-  const [res, setRes] = useState<{ q: string; items: Result[]; loading: boolean; error?: string } | null>(null)
-  function runCrawlSearch(q: string) {
-    setRes({ q, items: [], loading: true })
+  const [res, setRes] = useState<{ q: string; kind?: string; page?: number; items: Result[]; loading: boolean; error?: string } | null>(null)
+  function runCrawlSearch(q: string, kind = 'web', page = 1) {
+    setRes({ q, kind, page, items: [], loading: true })
     setTabs((t) => t.map((x) => (x.id === active ? { ...x, title: q.slice(0, 22), kind: 'results', url: `https://duckduckgo.com/?q=${encodeURIComponent(q)}` } : x)))
-    hostPost({ type: 'crawlSearch', q })
+    hostPost({ type: 'crawlSearch', q, kind, page })
   }
   async function runSearch(q: string) {
     if (engine === 'crawl' && (window as unknown as { chrome?: { webview?: unknown } }).chrome?.webview) { runCrawlSearch(q); return }
@@ -362,6 +362,7 @@ function Home() {
     setRes(null)
     setQ('')
     setAddr('')
+    setPageShot(null)
   }
   function openTabUrl(url: string) {
     const id = nextId.current++
@@ -550,8 +551,8 @@ function Home() {
       if (!m) return
       if (m.type === 'pageShot') { setPageShot(typeof m.data === 'string' ? m.data : null); return }
       if (m.type === 'crawlResults') {
-        const cr = m as unknown as { q?: string; items?: Result[]; err?: string }
-        setRes({ q: cr.q || '', items: cr.items || [], loading: false, error: cr.err || undefined })
+        const cr = m as unknown as { q?: string; kind?: string; page?: number; items?: Result[]; err?: string }
+        setRes({ q: cr.q || '', kind: cr.kind || 'web', page: cr.page || 1, items: cr.items || [], loading: false, error: cr.err || undefined })
         return
       }
       if (m.type === 'pageMenu') {
@@ -1059,7 +1060,7 @@ function Home() {
       )}
 
       <div ref={frameRef} className="@container relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-cover bg-center" style={{ backgroundImage: isDial ? (theme === 'classic' ? T.walls[wall] : `url(${T.walls[wall]})`) : undefined, backgroundColor: isDial ? undefined : forceDark ? '#15151a' : '#ffffff' }}>
-        {pageShot && (
+        {pageShot && !isDial && (
           <img src={pageShot} alt="" draggable={false} className="pointer-events-none absolute inset-y-0 right-0 h-full w-[calc(100%-12px)] object-fill select-none" style={{ left: 12 }} />
         )}
         {isDial ? (
@@ -1142,17 +1143,59 @@ function Home() {
             {RESERVE_FRAME && current?.kind !== 'results' ? <EngineFrame query={res.q} /> : <>
             {CSE_ID && engine === 'google' ? <GoogleResults query={res.q} /> : null}
             {CSE_ID && engine === 'google' ? null : <>
+            {current?.kind === 'results' && (
+              <div className="mb-5 flex flex-wrap items-center gap-1.5">
+                {([['web', 'Web'], ['images', 'Images'], ['videos', 'Videos'], ['news', 'News']] as const).map(([k, label]) => (
+                  <button key={k} type="button" onClick={() => runCrawlSearch(res.q, k, 1)} className={`h-10 rounded-full px-4 text-[15px] transition ${(res.kind || 'web') === k ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>{label}</button>
+                ))}
+              </div>
+            )}
             {res.loading && <div className="flex items-center gap-3 py-10 text-gray-500"><span className="size-5 animate-spin rounded-full border-2 border-gray-300 border-t-gray-700" />Searching for “{res.q}”…</div>}
             {res.error && !res.loading && <p className="py-10 text-gray-500">{res.error}</p>}
-            <ul className="space-y-6">
-              {res.items.map((r, i) => (
-                <li key={r.url + i} className="row-in" style={{ animationDelay: `${i * 40}ms` }}>
-                  <div className="truncate text-sm text-gray-500">{r.url}</div>
-                  <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-xl text-blue-700 hover:underline">{r.title}</a>
-                  <p className="mt-1 text-[15px] text-gray-700">{r.snippet}</p>
-                </li>
-              ))}
-            </ul>
+            {(res.kind || 'web') === 'images' ? (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {res.items.map((r, i) => (
+                  <button key={r.url + i} type="button" onClick={() => openTabUrl(r.page || r.url)} className="row-in group overflow-hidden rounded-xl border border-gray-200 text-left" style={{ animationDelay: `${i * 30}ms` }}>
+                    <img src={r.thumb || r.url} alt={r.title} loading="lazy" className="h-36 w-full bg-gray-100 object-cover transition group-hover:scale-105" />
+                    <span className="line-clamp-2 block px-2.5 py-2 text-[13px] text-gray-700">{r.title || r.url}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (res.kind || 'web') === 'videos' ? (
+              <ul className="space-y-5">
+                {res.items.map((r, i) => (
+                  <li key={r.url + i} className="row-in flex gap-4" style={{ animationDelay: `${i * 40}ms` }}>
+                    <button type="button" onClick={() => openTabUrl(r.url)} className="relative h-[90px] w-[160px] shrink-0 overflow-hidden rounded-xl bg-gray-100">
+                      {r.thumb ? <img src={r.thumb} alt={r.title} loading="lazy" className="size-full object-cover" /> : <span className="grid size-full place-items-center text-2xl">▶</span>}
+                      <span className="absolute inset-0 grid place-items-center text-white drop-shadow">▶</span>
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <button type="button" onClick={() => openTabUrl(r.url)} className="line-clamp-2 text-left text-[18px] text-blue-700 hover:underline">{r.title}</button>
+                      <p className="mt-1 truncate text-sm text-gray-500">{r.url}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <ul className="space-y-6">
+                {res.items.map((r, i) => (
+                  <li key={r.url + i} className="row-in" style={{ animationDelay: `${i * 40}ms` }}>
+                    <div className="truncate text-sm text-gray-500">{r.url}</div>
+                    <button type="button" onClick={() => openTabUrl(r.url)} className="text-left text-xl text-blue-700 hover:underline">{r.title}</button>
+                    <p className="mt-1 text-[15px] text-gray-700">{r.snippet}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {current?.kind === 'results' && !res.loading && res.items.length > 0 && (
+              <div className="mt-9 flex items-center justify-center gap-2">
+                <button type="button" disabled={(res.page || 1) <= 1} onClick={() => runCrawlSearch(res.q, res.kind || 'web', (res.page || 1) - 1)} className="h-10 rounded-full bg-gray-100 px-4 text-[15px] text-gray-700 hover:bg-gray-200 disabled:opacity-40">Pichla</button>
+                {[1, 2, 3, 4, 5].map((pg) => (
+                  <button key={pg} type="button" onClick={() => runCrawlSearch(res.q, res.kind || 'web', pg)} className={`size-10 rounded-full text-[15px] transition ${(res.page || 1) === pg ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>{pg}</button>
+                ))}
+                <button type="button" onClick={() => runCrawlSearch(res.q, res.kind || 'web', (res.page || 1) + 1)} className="h-10 rounded-full bg-gray-100 px-4 text-[15px] text-gray-700 hover:bg-gray-200">Agla</button>
+              </div>
+            )}
             </>}
             </>}
           </div>
