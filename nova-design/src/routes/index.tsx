@@ -1088,7 +1088,7 @@ function Home() {
       </div>
 
       {/* Toolbar */}
-      <div className="flex h-[56px] shrink-0 items-center gap-1.5 bg-white px-2.5 shadow-[0_1px_0_rgba(0,0,0,0.06)]">
+      <div className="flex h-[60px] shrink-0 items-center gap-1.5 bg-white px-2.5 shadow-[0_1px_0_rgba(0,0,0,0.06)]">
         <ToolBtn label="Back" dim={hasHost ? !canBack : hi <= 0} onClick={() => { if (hasHost) hostPost({ type: 'back' }); else nav(-1) }}>
           <ArrowLeft className="size-5" />
         </ToolBtn>
@@ -1119,9 +1119,9 @@ function Home() {
             e.preventDefault()
             go(addr)
           }}
-          className="mx-auto my-1 flex h-12 min-w-0 max-w-[720px] flex-1 items-center gap-3 rounded-full px-5 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.05)] transition-shadow duration-200 focus-within:shadow-[inset_0_0_0_1.5px_rgba(0,0,0,0.25)]" style={{ background: T.omni }}
+          className="mx-auto my-1 flex h-[50px] min-w-0 max-w-[860px] flex-1 items-center gap-3 rounded-full bg-white px-5 text-[#1f1f1f] shadow-[0_1px_3px_rgba(0,0,0,0.10),inset_0_0_0_1px_rgba(0,0,0,0.05)] transition-all duration-200 hover:shadow-[0_3px_10px_rgba(0,0,0,0.14),inset_0_0_0_1px_rgba(0,0,0,0.08)] focus-within:shadow-[0_3px_12px_rgba(0,0,0,0.16),inset_0_0_0_2px_var(--nv-accent)]" style={{ ['--nv-accent' as string]: T.accent } as React.CSSProperties}
         >
-          <Search className="size-5 shrink-0" />
+          <Search className="size-[22px] shrink-0 text-gray-500" />
           <input
             ref={addrRef}
             value={addr}
@@ -1134,10 +1134,10 @@ function Home() {
             }}
             placeholder="Enter search or web address"
             aria-label="Address"
-            className="min-w-0 flex-1 bg-transparent text-[17px] outline-none select-text placeholder:text-[#3d3d3d]"
+            className="min-w-0 flex-1 bg-transparent text-[18px] outline-none select-text placeholder:text-gray-500"
           />
           <span className="relative shrink-0">
-            <button type="button" aria-label="Zoom" title="Zoom" aria-expanded={zoomOpen} onClick={() => setZoomOpen((o) => !o)} className={`grid h-8 min-w-8 shrink-0 place-items-center rounded-full px-2 text-[13px] font-medium transition-all duration-200 hover:bg-gray-900 hover:text-white active:scale-90 ${zoomOpen ? 'bg-gray-900 text-white' : 'text-gray-800'}`}>
+            <button type="button" aria-label="Zoom" title="Zoom" aria-expanded={zoomOpen} onClick={() => setZoomOpen((o) => !o)} className={`grid h-9 min-w-9 shrink-0 place-items-center rounded-full px-2.5 text-[13.5px] font-medium transition-all duration-200 hover:bg-gray-900 hover:text-white active:scale-90 ${zoomOpen ? 'bg-gray-900 text-white' : 'text-gray-700'}`}>
               {Math.round(zoom * 100)}%
             </button>
             {zoomOpen && (
