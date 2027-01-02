@@ -170,6 +170,11 @@ function Home() {
   const [lucidLevel, setLucidLevel] = useState(5)
   const [blockAds, setBlockAds] = useState(true)
   const [blockTrackers, setBlockTrackers] = useState(true)
+  useEffect(() => {
+    // Settings ka Block ads toggle host ko bhejo — host CDP se ad requests block karta hai
+    // aur har page pe ad boxes chhupane wala CSS lagata hai.
+    hostPost({ type: 'blockAds', on: blockAds })
+  }, [blockAds])
   const T = THEMES[theme]
   const [appOn, setAppOn] = useState<Record<string, boolean>>(() => Object.fromEntries(APPS.map((a) => [a.id, a.on])))
   const [toolOn, setToolOn] = useState<Record<string, boolean>>(() => Object.fromEntries(TOOLS.map((t) => [t.id, t.on])))

@@ -17,7 +17,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.3.5";
+        public const string Version = "1.3.6";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -36,6 +36,7 @@ namespace Nova
         private readonly WebView2 _content = new WebView2();  // the web page, drawn over the design's frame
         private readonly WebView2 _side = new WebView2();     // a sidebar app (real site, no iframe)
         private TaskCompletionSource<bool> _sideNav;
+        private bool _blockAds = true;
         [DllImport("user32.dll")]
         private static extern bool ReleaseCapture();
 
@@ -143,7 +144,7 @@ namespace Nova
                     }
                     catch { }
                 };
-                _content.CoreWebView2.NavigationCompleted += (s, e) => SendUrl();
+                _content.CoreWebView2.NavigationCompleted += (s, e) => { SendUrl(); ApplyAdCosmetic(); };
                 _content.CoreWebView2.DownloadStarting += (s, e) =>
                 {
                     // A Chrome Web Store install inside the page arrives as a .crx download;
@@ -237,6 +238,7 @@ namespace Nova
                 }
                 catch { }
                 LoadAiConfig();
+                ApplyAdBlock();
                 _ready = true;
             }
             catch (Exception ex)
@@ -378,6 +380,11 @@ namespace Nova
                                 _pageShown = true;
                                 ApplyFrame();
                             }
+                            break;
+                        case "blockAds":
+                            _blockAds = root.TryGetProperty("on", out var baOn) && baOn.ValueKind == JsonValueKind.True;
+                            ApplyAdBlock();
+                            if (_blockAds) ApplyAdCosmetic();
                             break;
                         case "hide":
                             _pageShown = false;
@@ -1276,6 +1283,69 @@ namespace Nova
   return 'ok';
 })()
 """;
+
+        // Ad blocker: CDP se ad/tracker requests block + cosmetic CSS se ad boxes hide.
+        private static readonly string[] AdPatterns = new[]
+        {
+            "*doubleclick.net*", "*googlesyndication.com*", "*googleadservices.com*", "*adservice.google.com*",
+            "*pagead2.googlesyndication.com*", "*google-analytics.com*", "*googletagmanager.com*", "*ads.youtube.com*",
+            "*adnxs.com*", "*adnxs-simple.com*", "*taboola.com*", "*outbrain.com*", "*criteo.com*", "*pubmatic.com*",
+            "*rubiconproject.com*", "*quantserve.com*", "*scorecardresearch.com*", "*amazon-adsystem.com*",
+            "*adsafeprotected.com*", "*moatads.com*", "*adsrvr.org*", "*advertising.com*", "*adform.net*",
+            "*bat.bing.com*", "*ads.bing.com*", "*bing.com/ads*", "*clarity.ms*", "*ads.yahoo.com*",
+            "*adroll.com*", "*smartadserver.com*", "*yieldmo.com*", "*casalemedia.com*", "*openx.net*",
+            "*33across.com*", "*sharethrough.com*", "*teads.tv*", "*spotxchange.com*", "*2mdn.net*",
+            "*ad-delivery.net*", "*adsterra*", "*propellerads*", "*popads.net*", "*revcontent.com*",
+        };
+
+        private const string AdCosmeticJs = """
+(function(){
+  if (window.__nvAdBlock) return 'skip';
+  window.__nvAdBlock = 1;
+  var css = [
+    '.adsbygoogle', 'ins.adsbygoogle', '[id^="google_ads"]', '[id*="google_ads_iframe"]', '[data-ad]', '[data-ad-slot]',
+    'iframe[src*="doubleclick"]', 'iframe[src*="googlesyndication"]', 'iframe[src*="adservice"]', 'iframe[src*="amazon-adsystem"]',
+    'div[data-text-ad]', '[aria-label="Ads"]', '[aria-label="Advertisement"]',
+    '[class*="ad-banner"]', '[id*="ad-banner"]', '[class*="ad-slot"]', '[id*="ad-slot"]', '[class*="advert"]', '[id*="advert"]',
+    '[class*="sponsored"]', '[data-testid*="ad-"]', '[class*="ad-container"]', '[id*="ad-container"]',
+    'div[class*="adsbygoogle"]', '.ytp-ad-module', '.video-ads', '#player-ads', '#masthead-ad'
+  ].join(',') + '{display:none !important;}';
+  var st = document.createElement('style');
+  st.id = 'nv-adblock-style';
+  st.textContent = css;
+  (document.head || document.documentElement).appendChild(st);
+  function sweep(){
+    try {
+      document.querySelectorAll('iframe[src*="doubleclick"],iframe[src*="googlesyndication"],iframe[src*="adservice"],ins.adsbygoogle').forEach(function(e){ e.remove(); });
+    } catch(e){}
+  }
+  sweep();
+  try { new MutationObserver(sweep).observe(document.documentElement, { childList: true, subtree: true }); } catch(e){}
+  return 'ok';
+})()
+""";
+
+        private async void ApplyAdBlock()
+        {
+            try
+            {
+                if (_content.CoreWebView2 == null) return;
+                await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Network.enable", "{}");
+                string urls = _blockAds ? JsonSerializer.Serialize(AdPatterns) : "[]";
+                await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Network.setBlockedURLs", "{\"urls\":" + urls + "}");
+            }
+            catch { }
+        }
+
+        private async void ApplyAdCosmetic()
+        {
+            try
+            {
+                if (_content.CoreWebView2 == null || !_blockAds) return;
+                await _content.CoreWebView2.ExecuteScriptAsync(AdCosmeticJs);
+            }
+            catch { }
+        }
 
         // Crawl Search: DuckDuckGo/Bing se results background me laao (web / images / videos / news
         // + page number), design unhe apne page pe dikhata hai.
