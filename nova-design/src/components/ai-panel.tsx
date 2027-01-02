@@ -133,8 +133,13 @@ export function AiPanel({ open, onClose, accent, soft, say }: { open: boolean; o
     for (const m of msgs.slice(-12)) convo.push({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text })
     convo.push({ role: 'user', content: q })
     try {
-      for (let step = 0; step < 6; step++) {
+      const MAX_STEPS = 24
+      const sigCount: Record<string, number> = {}
+      let lastSig = ''
+      let repeat = 0
+      for (let step = 0; step < MAX_STEPS; step++) {
         if (stopRef.current) { setMsgs((m) => [...m, { role: 'bot', text: 'Ruk gaya.' }]); return }
+        setStatus(`Soch raha hoon… (step ${step + 1}/${MAX_STEPS})`)
         const res = await call({ type: 'aiAsk', messages: convo, tools: TOOLS })
         if (!res.ok) { setMsgs((m) => [...m, { role: 'bot', text: 'Error: ' + (res.err || 'jawab nahi mila') }]); return }
         const calls = (res.toolCalls || []) as { id: string; function: { name: string; arguments: string } }[]
@@ -143,15 +148,31 @@ export function AiPanel({ open, onClose, accent, soft, say }: { open: boolean; o
           for (const tc of calls) {
             let args: Record<string, unknown> = {}
             try { args = JSON.parse(tc.function.arguments || '{}') } catch { args = {} }
+            const sig = tc.function.name + '|' + JSON.stringify(args)
+            if (sig === lastSig) repeat += 1; else { repeat = 0; lastSig = sig }
+            sigCount[sig] = (sigCount[sig] || 0) + 1
             const out = await runTool(tc.function.name, args)
             convo.push({ role: 'tool', tool_call_id: tc.id, content: out })
+            // Same action over and over: tell the model, don't let it spin forever.
+            if (repeat >= 2) {
+              convo.push({ role: 'user', content: 'Note: wahi action dobara-dobara ho raha hai aur result same hai. Kuch alag karo ya jo mila usi se jawab do.' })
+            }
+            if (sigCount[sig] >= 5) {
+              setMsgs((m) => [...m, { role: 'bot', text: 'Ek hi action baar-baar ho raha tha, isliye rok diya. Jo ab tak mila, uske hisaab se batata hoon.' }])
+              step = MAX_STEPS
+              break
+            }
           }
           continue
         }
         setMsgs((m) => [...m, { role: 'bot', text: res.content || '(khali jawab)' }])
         return
       }
-      setMsgs((m) => [...m, { role: 'bot', text: 'Bahut steps ho gaye, ruk gaya.' }])
+      // Steps khatam: tools ke bina ek aakhri baar poochho taaki summary mil jaye.
+      setStatus('Summary likh raha hoon…')
+      const fin = await call({ type: 'aiAsk', messages: [...convo, { role: 'user', content: 'Steps ki limit khatam ho gayi. Ab tak jo kiya aur jo mila, uske hisaab se short summary do aur batao kya bacha hai.' }], tools: [] })
+      const text = fin.ok && fin.content ? fin.content : 'Bahut steps ho gaye, isliye ruk gaya. Jo ab tak mila, wahi upar dikh raha hai.'
+      setMsgs((m) => [...m, { role: 'bot', text: text }])
     } finally {
       setBusy(false)
       setStatus('')
