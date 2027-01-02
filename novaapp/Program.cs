@@ -18,7 +18,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.8.1";
+        public const string Version = "1.8.2";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -402,15 +402,31 @@ namespace Nova
                 if (string.IsNullOrWhiteSpace(url)) return;
                 string u = url.Trim();
                 if (!(u.StartsWith("http://") || u.StartsWith("https://"))) return;
+                // Hash hatao - wahi page dobara khulne par naya entry na bane
+                int hash = u.IndexOf('#');
+                if (hash > 0) u = u.Substring(0, hash);
+                string host = "";
+                try { host = new Uri(u).Host; } catch { }
+                // Junk / redirect URLs skip karo
+                if (host.Length == 0) return;
+                string low = u.ToLowerInvariant();
+                if (low.Contains("google.com/url?") || low.Contains("duckduckgo.com/l/?") || low.Contains("/interstitial") || low.Contains("consent.google.")) return;
+                if (low.Contains("accounts.google.com/signin") || low.Contains("accounts.google.com/servicelogin")) return;
+                string t = (title ?? "").Trim();
+                if (t.Length == 0 || t == u || t.StartsWith("http://") || t.StartsWith("https://")) t = host.Replace("www.", "");
                 LoadHistory();
                 long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                // Ek hi page ka turant dobara aana (redirect, reload) alag entry na bane
-                if (_history.Count > 0)
+                // Wahi URL 10 minute ke andar dobara aaya -> naya entry nahi, sirf time/title update
+                for (int i = 0; i < _history.Count && i < 40; i++)
                 {
-                    var last = _history[0];
-                    if (last.Url == u && now - last.Time < 15000) { last.Time = now; if (!string.IsNullOrWhiteSpace(title)) last.Title = title; SaveHistory(); return; }
+                    var h = _history[i];
+                    if (h.Url == u)
+                    {
+                        if (now - h.Time < 600000) { h.Time = now; if (t.Length > 0) h.Title = t; SaveHistory(); PostChrome(new { type = "historyChanged" }); return; }
+                        break;
+                    }
                 }
-                _history.Insert(0, new HistEntry { Url = u, Title = string.IsNullOrWhiteSpace(title) ? u : title, Time = now });
+                _history.Insert(0, new HistEntry { Url = u, Title = t, Time = now });
                 if (_history.Count > 600) _history.RemoveRange(600, _history.Count - 600);
                 SaveHistory();
                 PostChrome(new { type = "historyChanged" });

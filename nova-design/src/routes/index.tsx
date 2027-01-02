@@ -1345,7 +1345,24 @@ function Home() {
                   return d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
                 }
                 const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, '') } catch { return u } }
-                const shown = histItems.filter((h) => !hq || h.title.toLowerCase().includes(hq) || h.url.toLowerCase().includes(hq))
+                const cleanTitle = (h: { url: string; title: string }) => {
+                  const t = (h.title || '').trim()
+                  if (!t || t === h.url || /^https?:\/\//i.test(t)) return hostOf(h.url)
+                  return t
+                }
+                // Same URL ek hi baar (visits ke saath) - list saaf dikhti hai
+                const unique: { url: string; title: string; time: number; visits: number }[] = []
+                {
+                  const seen = new Map<string, number>()
+                  for (const h of histItems) {
+                    const key = h.url
+                    const at = seen.get(key)
+                    if (at == null) { seen.set(key, unique.length); unique.push({ url: h.url, title: cleanTitle(h), time: h.time, visits: 1 }) }
+                    else { const it = unique[at]; it.visits += 1; if (h.time > it.time) { it.time = h.time; it.title = cleanTitle(h) } }
+                  }
+                  unique.sort((a, b) => b.time - a.time)
+                }
+                const shown = unique.filter((h) => !hq || h.title.toLowerCase().includes(hq) || h.url.toLowerCase().includes(hq))
                 const cap = histAll ? 400 : 14
                 const limited = shown.slice(0, cap)
                 const groups: { label: string; items: typeof limited }[] = []
@@ -1405,13 +1422,17 @@ function Home() {
                           {g.items.map((h) => {
                             const k = keyOf(h)
                             return (
-                              <div key={k} className="group flex items-center gap-2 rounded-lg px-1.5 py-1.5 transition hover:bg-gray-50">
+                              <div key={k} className="group flex items-center gap-3 rounded-xl px-1.5 py-2 transition hover:bg-gray-50">
                                 <input type="checkbox" checked={!!histSel[k]} onChange={(e) => setHistSel((m) => ({ ...m, [k]: e.target.checked }))} aria-label={`Select ${h.title}`} className="size-3.5 shrink-0 accent-gray-900" />
-                                <span className="w-[48px] shrink-0 text-[11.5px] tabular-nums text-gray-500">{fmtTime(h.time)}</span>
-                                <Favicon plain domain={hostOf(h.url)} label={h.title} size="size-4" />
-                                <button type="button" onClick={() => openTabUrl(h.url)} title={h.url} className="min-w-0 flex-1 truncate text-left text-[13px] text-gray-900 hover:underline">{h.title}</button>
-                                <span className="hidden max-w-[72px] shrink-0 truncate text-[11px] text-gray-400 sm:block">{hostOf(h.url)}</span>
-                                <button type="button" aria-label="Remove item" onClick={() => delRow(h)} className="grid size-6 shrink-0 place-items-center rounded-md opacity-0 transition hover:bg-gray-200 group-hover:opacity-100"><Trash2 className="size-3.5" /></button>
+                                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white ring-1 ring-gray-200">
+                                  <Favicon plain domain={hostOf(h.url)} label={h.title} size="size-4" />
+                                </span>
+                                <button type="button" onClick={() => openTabUrl(h.url)} title={h.url} className="min-w-0 flex-1 text-left">
+                                  <span className="block truncate text-[13px] font-medium text-gray-900 group-hover:underline">{h.title}</span>
+                                  <span className="block truncate text-[11.5px] text-gray-500">{hostOf(h.url)}{h.visits > 1 ? ` · ${h.visits} visits` : ''}</span>
+                                </button>
+                                <span className="shrink-0 text-[11.5px] tabular-nums text-gray-400">{fmtTime(h.time)}</span>
+                                <button type="button" aria-label="Remove item" onClick={() => delRow(h)} className="grid size-6 shrink-0 place-items-center rounded-md text-gray-400 opacity-0 transition hover:bg-gray-200 hover:text-gray-700 group-hover:opacity-100"><Trash2 className="size-3.5" /></button>
                               </div>
                             )
                           })}
