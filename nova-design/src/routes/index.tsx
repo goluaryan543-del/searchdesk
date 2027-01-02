@@ -145,6 +145,37 @@ type Tab = { id: number; title: string; kind: 'dial' | 'google' | 'settings' | '
 // Thin strip kept clear at the left of the page so the sidebar hover zone is reachable.
 const RAIL_STRIP = 12
 
+// Download popup ke liye chhote formatters
+function fmtBytes(n: number): string {
+  if (!n || n <= 0) return ''
+  const mb = n / (1024 * 1024)
+  if (mb >= 1024) return (mb / 1024).toFixed(2) + ' GB'
+  if (mb >= 1) return mb.toFixed(1) + ' MB'
+  return Math.max(1, Math.round(n / 1024)) + ' KB'
+}
+const SETTING_TABS: { id: string; label: string; icon: LucideIcon }[] = [
+  { id: 'you', label: 'You and Google', icon: Smile },
+  { id: 'autofill', label: 'Autofill and passwords', icon: Lock },
+  { id: 'privacy', label: 'Privacy and security', icon: ShieldCheck },
+  { id: 'performance', label: 'Performance', icon: Sparkles },
+  { id: 'appearance', label: 'Appearance', icon: SlidersHorizontal },
+  { id: 'search', label: 'Search engine', icon: Search },
+  { id: 'downloads', label: 'Downloads', icon: Download },
+  { id: 'languages', label: 'Languages', icon: Newspaper },
+  { id: 'accessibility', label: 'Accessibility', icon: Heart },
+  { id: 'system', label: 'System', icon: Settings },
+]
+function agoStr(t: number): string {
+  const s = Math.max(0, Math.floor((Date.now() - t) / 1000))
+  if (s < 60) return 'just now'
+  const m = Math.floor(s / 60)
+  if (m < 60) return m + (m === 1 ? ' minute ago' : ' minutes ago')
+  const h = Math.floor(m / 60)
+  if (h < 24) return h + (h === 1 ? ' hour ago' : ' hours ago')
+  const d = Math.floor(h / 24)
+  return d + (d === 1 ? ' day ago' : ' days ago')
+}
+
 function hostPost(msg: Record<string, unknown>) {
   const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
   if (host) host.postMessage(JSON.stringify(msg))
@@ -269,10 +300,14 @@ function Home() {
   const extBtn = useRef<HTMLButtonElement>(null)
   const [panelKey, setPanelKey] = useState(0)
   const [sideW, setSideW] = useState(392)
-  const [easyW, setEasyW] = useState(466)
+  const [easyW, setEasyW] = useState(860)
   const [dlOpen, setDlOpen] = useState(false)
   const [dlPos, setDlPos] = useState({ left: 0, top: 0, arrow: 40, width: 630 })
-  const [downloads, setDownloads] = useState<{ id: number; name: string; status: string; ok: boolean }[]>([])
+  const [downloads, setDownloads] = useState<{ id: number; name: string; state: string; received: number; total: number; path?: string; time: number }[]>([])
+  const [disk, setDisk] = useState<{ free: number; total: number; used: number; drive: string; dir?: string } | null>(null)
+  const [setTab, setSetTab] = useState('downloads')
+  const [dlAskSave, setDlAskSave] = useState(false)
+  const [dlShowDone, setDlShowDone] = useState(true)
   const sideRef = useRef<HTMLDivElement>(null)
   const easyRef = useRef<HTMLElement>(null)
   const dlRef = useRef<HTMLDivElement>(null)
@@ -337,11 +372,12 @@ function Home() {
   function openDownloads() {
     const r = dlBtn.current?.getBoundingClientRect()
     if (r) {
-      const width = Math.min(630, window.innerWidth - 24)
-      const cx = r.left + r.width / 2
-      const left = Math.max(12, Math.min(window.innerWidth - width - 12, cx - width + 70))
-      setDlPos({ left, top: r.bottom + 12, arrow: cx - left - 9, width })
+      const width = 320
+      const left = Math.max(12, Math.min(window.innerWidth - width - 12, r.right - width + 12))
+      setDlPos({ left, top: r.bottom + 10, arrow: r.left + r.width / 2 - left - 9, width })
     }
+    hostPost({ type: 'getDownloads' })
+    hostPost({ type: 'diskSpace' })
     setDlOpen((o) => !o)
   }
 
@@ -664,6 +700,16 @@ function Home() {
       if (typeof d === 'string') { try { d = JSON.parse(d) } catch { return } }
       const m = d as { type?: string; data?: string | null; value?: string; ok?: boolean; id?: string; path?: string; name?: string; canBack?: boolean; canFwd?: boolean; err?: string }
       if (!m) return
+      if (m.type === 'downloads') {
+        const dm = m as unknown as { items?: { id?: number; name?: string; state?: string; received?: number; total?: number; path?: string; time?: number }[] }
+        setDownloads((dm.items || []).map((x, i) => ({ id: x.id || i, name: x.name || 'download', state: x.state || 'done', received: x.received || 0, total: x.total || 0, path: x.path || '', time: x.time || Date.now() })))
+        return
+      }
+      if (m.type === 'diskSpace') {
+        const ds = m as unknown as { free?: number; total?: number; used?: number; drive?: string; dir?: string }
+        setDisk({ free: ds.free || 0, total: ds.total || 0, used: ds.used || 0, drive: ds.drive || 'C:', dir: ds.dir || '' })
+        return
+      }
       if (m.type === 'historyChanged') { if (openAppRef.current === 'tool:history') hostPost({ type: 'getHistory' }); return }
       if (m.type === 'history') {
         const hm = m as unknown as { items?: { url?: string; title?: string; time?: number }[] }
@@ -730,12 +776,12 @@ function Home() {
             color: '#4f46e5', letter: (nm[0] || 'E').toUpperCase(), pinned: true,
             icon: xm.icon || '', version: xm.version || '', popup: xm.popup || '', perms: xm.perms || [],
           }]))
-          setDownloads((d) => [{ id: Date.now(), name: nm + '.crx', status: 'Completed', ok: true }, ...d])
+          setDownloads((d) => [{ id: Date.now(), name: nm + '.crx', state: 'done', received: 0, total: 0, time: Date.now() }, ...d])
           setCrxMsg({ ok: true, text: 'Saved: ' + nm + '.crx (Downloads)' })
           say('Extension saved: ' + nm + '.crx')
         } else {
           const msg = m.err ? `Download failed: ${m.err}` : 'Could not download that extension'
-          setDownloads((d) => [{ id: Date.now(), name: nm + '.crx', status: m.err || 'Failed', ok: false }, ...d])
+          setDownloads((d) => [{ id: Date.now(), name: nm + '.crx', state: 'failed', received: 0, total: 0, time: Date.now() }, ...d])
           setCrxMsg({ ok: false, text: msg })
           say(msg)
         }
@@ -1667,80 +1713,239 @@ function Home() {
       <AiPanel open={panel === 'ai'} onClose={() => setPanel('none')} accent={T.accent} soft={T.accentSoft} say={say} tabs={tabs} active={active} addr={addr} onOpenTab={openTabUrl} onSwitchTab={(id) => setActive(id)} onCloseTab={closeTab} />
 
       {panel === 'setup' && (
-        <aside ref={easyRef} data-nv-overlay="setup" aria-label="Easy setup" className="anim-right absolute top-0 right-0 bottom-0 z-20 overflow-y-auto rounded-l-2xl bg-white px-[35px] pt-[38px] pb-6 shadow-[-4px_0_24px_rgba(0,0,0,0.12)]" style={{ width: easyW, maxWidth: '100%' }}>
+        <aside ref={easyRef} data-nv-overlay="setup" aria-label="Settings" className="anim-right absolute top-0 right-0 bottom-0 z-20 flex overflow-hidden rounded-l-2xl bg-[#f8f9fa] shadow-[-4px_0_24px_rgba(0,0,0,0.12)]" style={{ width: easyW, maxWidth: '100%' }}>
           <ResizeHandle side="left" onStart={(e) => startResize(e, easyW, setEasyW, -1)} />
-          <div className="flex items-center justify-between border-b border-gray-200 pb-5">
-            <h2 className="text-[28px] font-semibold">Easy setup</h2>
-            <button type="button" aria-label="Close" onClick={() => setPanel('none')} className="grid size-9 place-items-center rounded-lg hover:bg-black/5"><X className="size-6" /></button>
-          </div>
-
-          <h3 className="mt-7 text-[22px] font-semibold">Themes</h3>
-          <div className="mt-5 grid grid-cols-3 gap-3.5">
-            {(Object.keys(THEMES) as ThemeId[]).map((id) => {
-              const t = THEMES[id]
-              const on = theme === id
-              return (
-                <button key={id} type="button" aria-pressed={on} onClick={() => applyTheme(id)} className="relative flex h-[150px] flex-col justify-between rounded-xl bg-cover bg-center p-2.5 text-left" style={{ backgroundImage: id === 'classic' ? t.thumb : `url(${t.thumb})`, boxShadow: on ? `0 0 0 3px ${T.accent}` : undefined }}>
-                  <span className="rounded-lg bg-white px-2.5 py-2.5 text-[17px] text-gray-900">{t.label}</span>
+          <aside aria-label="Settings sections" className="w-[214px] shrink-0 overflow-y-auto py-4 pr-2">
+            <nav className="flex flex-col gap-0.5">
+              {SETTING_TABS.map((t) => (
+                <button key={t.id} type="button" aria-current={setTab === t.id ? 'page' : undefined} onClick={() => setSetTab(t.id)} className={`flex items-center gap-3 rounded-r-full px-4 py-2.5 text-left text-[14px] transition ${setTab === t.id ? 'bg-[#d3e3fd] font-medium text-[#041e49]' : 'text-gray-700 hover:bg-black/[0.05]'}`}>
+                  <t.icon className={`size-5 shrink-0 ${setTab === t.id ? 'text-[#0b57d0]' : 'text-gray-600'}`} strokeWidth={1.8} />
+                  <span className="truncate">{t.label}</span>
                 </button>
-              )
-            })}
-          </div>
-          <div className="mt-5 text-center">
-            <button type="button" onClick={() => say('Themes gallery')} className="h-12 rounded-xl px-6 text-lg font-medium text-white" style={{ background: T.accent }}>Open Gallery</button>
-          </div>
-          <div className="mt-7 space-y-5 text-[19px]">
-            <div className="flex items-center justify-between">Enable Theme sounds<Switch on={themeSounds} onChange={setThemeSounds} accent={T.accent} label="Enable Theme sounds" /></div>
-            <div className="flex items-center justify-between">Force dark mode on pages<Switch on={forceDark} onChange={setForceDark} accent={T.accent} label="Force dark mode on pages" /></div>
-          </div>
-
-          <h3 className="mt-12 text-[22px] font-semibold">Wallpapers</h3>
-          <p className="mt-3 text-[18px] leading-relaxed text-gray-500">
-            {theme === 'classic' ? 'Pick a background for your Classic theme.' : 'Opera Themes have dedicated wallpapers. To add your own wallpaper, use Classic Theme.'}
-          </p>
-          <div className="mt-4 grid grid-cols-3 gap-2.5">
-            {T.walls.map((w, i) => (
-              <button key={w} type="button" aria-label={`Wallpaper ${i + 1}`} aria-pressed={wall === i} onClick={() => applyTheme(theme, i)} className="h-[108px] rounded-lg bg-cover bg-center" style={{ backgroundImage: theme === 'classic' ? w : `url(${w})`, boxShadow: wall === i ? `0 0 0 3px ${T.accent}` : undefined }} />
-            ))}
-          </div>
-          {theme !== 'classic' && (
-            <div className="mt-5 text-center">
-              <button type="button" onClick={() => applyTheme('classic')} className="h-11 rounded-xl px-5 text-[17px] font-medium" style={{ background: T.accentSoft }}>Switch to Classic Theme</button>
+              ))}
+            </nav>
+          </aside>
+          <div className="min-w-0 flex-1 overflow-y-auto px-7 py-6 text-[#1f1f1f]">
+            <div className="mx-auto flex max-w-[560px] flex-col gap-5">
+              {setTab === 'downloads' && (
+                <>
+                  <div>
+                    <h2 className="text-[26px] leading-tight">Downloads</h2>
+                    <p className="mt-1.5 text-[14px] text-[#444746]">Choose where files are saved and how the download popup behaves when transfers finish.</p>
+                  </div>
+                  <section className="divide-y divide-[#e3e3e3] overflow-hidden rounded-lg border border-[#e3e3e3] bg-white shadow-sm">
+                    <div className="flex items-center justify-between gap-4 p-5">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-[15px] font-medium">Location</h3>
+                          <span className="rounded-full bg-[#d3e3fd] px-2 py-0.5 text-[11.5px] text-[#041e49]">Default</span>
+                        </div>
+                        <p className="mt-1 truncate font-mono text-[12.5px] text-[#444746]">{disk?.dir || 'Downloads'}</p>
+                      </div>
+                      <button type="button" onClick={() => say('Folder picker coming soon')} className="h-9 shrink-0 rounded-full border border-[#c4c7c5] bg-white px-4 text-[13px] font-medium text-[#0b57d0] transition hover:bg-[#f1f3f4]">Change</button>
+                    </div>
+                    <label className="flex cursor-pointer items-center justify-between gap-5 p-5 transition hover:bg-[#f8f9fa]">
+                      <div>
+                        <span className="block text-[15px]">Ask where to save each file before downloading</span>
+                        <span className="mt-1 block text-[12.5px] text-[#444746]">Prompts a folder picker for every new file instead of saving directly.</span>
+                      </div>
+                      <Switch on={dlAskSave} onChange={setDlAskSave} accent="#0b57d0" label="Ask where to save each file before downloading" />
+                    </label>
+                    <label className="flex cursor-pointer items-center justify-between gap-5 p-5 transition hover:bg-[#f8f9fa]">
+                      <div>
+                        <span className="block text-[15px]">Show downloads when they're done</span>
+                        <span className="mt-1 block text-[12.5px] text-[#444746]">Automatically opens the Recent download history popup from the toolbar when a download completes.</span>
+                      </div>
+                      <Switch on={dlShowDone} onChange={setDlShowDone} accent="#0b57d0" label="Show downloads when they're done" />
+                    </label>
+                    <div className="flex items-center justify-between gap-4 p-5">
+                      <div>
+                        <h3 className="text-[15px]">Open certain file types automatically after downloading</h3>
+                        <p className="mt-1 text-[12.5px] text-[#444746]">Archive files (.zip) are set to stay in your downloads folder until opened manually.</p>
+                      </div>
+                      <button type="button" disabled className="h-9 shrink-0 cursor-not-allowed rounded-full border border-[#e3e3e3] px-4 text-[13px] text-[#9aa0a6]">Clear</button>
+                    </div>
+                  </section>
+                  <section className="divide-y divide-[#e3e3e3] overflow-hidden rounded-lg border border-[#e3e3e3] bg-white shadow-sm">
+                    <div className="flex flex-col gap-3 p-5">
+                      <div className="flex items-center justify-between gap-4">
+                        <div>
+                          <h3 className="text-[15px]">Disk space</h3>
+                          <p className="mt-1 text-[12.5px] text-[#444746]">{disk ? `${fmtBytes(disk.free)} available on Local Disk (${disk.drive}) • ${fmtBytes(disk.used) || '0 KB'} used by Downloads` : 'Reading disk space…'}</p>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-[#e6f4ea] px-2.5 py-1 text-[11.5px] text-[#146c2e]">Healthy</span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-[#e3e3e3]">
+                        <div className="h-full rounded-full bg-[#0b57d0] transition-[width] duration-300" style={{ width: `${disk && disk.total > 0 ? Math.min(100, Math.max(3, Math.round(((disk.total - disk.free) / disk.total) * 100))) : 0}%` }} />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-4 p-5">
+                      <div>
+                        <h3 className="text-[15px]">Download history</h3>
+                        <p className="mt-1 text-[12.5px] text-[#444746]">Manage or clear your recent download records without deleting saved files.</p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button type="button" onClick={() => { hostPost({ type: 'clearDownloads' }); setDownloads([]); say('Download history cleared') }} className="h-9 rounded-full border border-[#c4c7c5] bg-white px-4 text-[13px] text-[#444746] transition hover:bg-[#f1f3f4]">Clear history</button>
+                        <button type="button" onClick={() => hostPost({ type: 'openDownloadsFolder' })} className="inline-flex h-9 items-center gap-2 rounded-full border border-[#c4c7c5] bg-white px-4 text-[13px] transition hover:bg-[#f1f3f4]"><Folder className="size-4 text-[#0b57d0]" />Open folder</button>
+                      </div>
+                    </div>
+                  </section>
+                </>
+              )}
+              {setTab === 'appearance' && (
+                <>
+                  <div>
+                    <h2 className="text-[26px] leading-tight">Appearance</h2>
+                    <p className="mt-1.5 text-[14px] text-[#444746]">Pick a theme and a wallpaper for your start page.</p>
+                  </div>
+                  <section className="rounded-lg border border-[#e3e3e3] bg-white p-5 shadow-sm">
+                    <h3 className="text-[15px] font-medium">Themes</h3>
+                    <div className="mt-4 grid grid-cols-3 gap-3.5">
+                      {(Object.keys(THEMES) as ThemeId[]).map((id) => {
+                        const t = THEMES[id]
+                        const on = theme === id
+                        return (
+                          <button key={id} type="button" aria-pressed={on} onClick={() => applyTheme(id)} className="relative flex h-[130px] flex-col justify-between rounded-xl bg-cover bg-center p-2.5 text-left" style={{ backgroundImage: id === 'classic' ? t.thumb : `url(${t.thumb})`, boxShadow: on ? `0 0 0 3px ${T.accent}` : undefined }}>
+                            <span className="rounded-lg bg-white px-2.5 py-2 text-[15px] text-gray-900">{t.label}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <div className="mt-4 space-y-4 text-[15px]">
+                      <div className="flex items-center justify-between">Enable Theme sounds<Switch on={themeSounds} onChange={setThemeSounds} accent={T.accent} label="Enable Theme sounds" /></div>
+                      <div className="flex items-center justify-between">Force dark mode on pages<Switch on={forceDark} onChange={setForceDark} accent={T.accent} label="Force dark mode on pages" /></div>
+                    </div>
+                  </section>
+                  <section className="rounded-lg border border-[#e3e3e3] bg-white p-5 shadow-sm">
+                    <h3 className="text-[15px] font-medium">Wallpapers</h3>
+                    <p className="mt-1 text-[12.5px] text-[#444746]">{theme === 'classic' ? 'Pick a background for your Classic theme.' : 'Opera Themes have dedicated wallpapers. To add your own wallpaper, use Classic Theme.'}</p>
+                    <div className="mt-4 grid grid-cols-3 gap-2.5">
+                      {T.walls.map((w, i) => (
+                        <button key={w} type="button" aria-label={`Wallpaper ${i + 1}`} aria-pressed={wall === i} onClick={() => applyTheme(theme, i)} className="h-[96px] rounded-lg bg-cover bg-center" style={{ backgroundImage: theme === 'classic' ? w : `url(${w})`, boxShadow: wall === i ? `0 0 0 3px ${T.accent}` : undefined }} />
+                      ))}
+                    </div>
+                    {theme !== 'classic' && (
+                      <div className="mt-4">
+                        <button type="button" onClick={() => applyTheme('classic')} className="h-9 rounded-full border border-[#c4c7c5] bg-white px-4 text-[13px] font-medium transition hover:bg-[#f1f3f4]">Switch to Classic Theme</button>
+                      </div>
+                    )}
+                  </section>
+                </>
+              )}
+              {setTab === 'privacy' && (
+                <>
+                  <div>
+                    <h2 className="text-[26px] leading-tight">Privacy and security</h2>
+                    <p className="mt-1.5 text-[14px] text-[#444746]">Control what gets blocked and clear your browsing data.</p>
+                  </div>
+                  <section className="divide-y divide-[#e3e3e3] overflow-hidden rounded-lg border border-[#e3e3e3] bg-white shadow-sm">
+                    <div className="flex items-center justify-between gap-5 p-5">
+                      <div>
+                        <h3 className="text-[15px]">Block ads</h3>
+                        <p className="mt-1 text-[12.5px] text-[#444746]">Blocks known ad networks on every page.</p>
+                      </div>
+                      <Switch on={blockAds} onChange={setBlockAds} accent={T.accent} label="Block ads" />
+                    </div>
+                    <div className="flex items-center justify-between gap-5 p-5">
+                      <div>
+                        <h3 className="text-[15px]">Block trackers</h3>
+                        <p className="mt-1 text-[12.5px] text-[#444746]">Blocks tracking scripts and spoofs your location to another country.</p>
+                      </div>
+                      <Switch on={blockTrackers} onChange={setBlockTrackers} accent={T.accent} label="Block trackers" />
+                    </div>
+                    <div className="flex items-center justify-between gap-4 p-5">
+                      <div>
+                        <h3 className="text-[15px]">Browsing data</h3>
+                        <p className="mt-1 text-[12.5px] text-[#444746]">Clears saved Speed Dial shortcuts on this device.</p>
+                      </div>
+                      <button type="button" onClick={() => { setExtra([]); try { localStorage.removeItem('dial-extra') } catch {} ; say('Browsing data cleared') }} className="h-9 shrink-0 rounded-full border border-[#c4c7c5] bg-white px-4 text-[13px] transition hover:bg-[#f1f3f4]">Clear</button>
+                    </div>
+                  </section>
+                </>
+              )}
+              {setTab === 'performance' && (
+                <>
+                  <div>
+                    <h2 className="text-[26px] leading-tight">Performance</h2>
+                    <p className="mt-1.5 text-[14px] text-[#444746]">Lucid mode sharpens videos on all sites.</p>
+                  </div>
+                  <section className="divide-y divide-[#e3e3e3] overflow-hidden rounded-lg border border-[#e3e3e3] bg-white shadow-sm">
+                    <div className="flex items-center justify-between gap-5 p-5">
+                      <div>
+                        <h3 className="text-[15px]">Sharpen videos on all sites</h3>
+                        <p className="mt-1 text-[12.5px] text-[#444746]">Applies the Lucid mode sharpening filter.</p>
+                      </div>
+                      <Switch on={lucid} onChange={setLucid} accent={T.accent} label="Sharpen videos" />
+                    </div>
+                    <div className="p-5">
+                      <h3 className="text-[15px]">Lucid mode intensity</h3>
+                      <input type="range" min={1} max={5} step={1} value={lucidLevel} disabled={!lucid} onChange={(e) => setLucidLevel(+e.target.value)} aria-label="Lucid mode intensity" className="mt-3 w-full disabled:opacity-40" style={{ accentColor: T.accent }} />
+                    </div>
+                  </section>
+                </>
+              )}
+              {setTab === 'search' && (
+                <>
+                  <div>
+                    <h2 className="text-[26px] leading-tight">Search engine</h2>
+                    <p className="mt-1.5 text-[14px] text-[#444746]">Choose the engine used by the start page search box.</p>
+                  </div>
+                  <section className="divide-y divide-[#e3e3e3] overflow-hidden rounded-lg border border-[#e3e3e3] bg-white shadow-sm">
+                    {(Object.keys(ENGINES) as (keyof typeof ENGINES)[]).map((k) => (
+                      <button key={k} type="button" onClick={() => setEngine(k)} aria-pressed={engine === k} className="flex w-full items-center justify-between gap-3 p-5 text-left transition hover:bg-[#f8f9fa]">
+                        <span className="text-[15px]">{ENGINES[k].label}</span>
+                        <span className={`grid size-5 place-items-center rounded-full border-2 ${engine === k ? 'border-[#0b57d0]' : 'border-[#9aa0a6]'}`}>{engine === k && <span className="size-2.5 rounded-full bg-[#0b57d0]" />}</span>
+                      </button>
+                    ))}
+                  </section>
+                </>
+              )}
+              {setTab === 'system' && (
+                <>
+                  <div>
+                    <h2 className="text-[26px] leading-tight">System</h2>
+                    <p className="mt-1.5 text-[14px] text-[#444746]">Default browser and early builds.</p>
+                  </div>
+                  <section className="divide-y divide-[#e3e3e3] overflow-hidden rounded-lg border border-[#e3e3e3] bg-white shadow-sm">
+                    <div className="flex items-center justify-between gap-4 p-5">
+                      <div>
+                        <h3 className="text-[15px]">Early Bird</h3>
+                        <p className="mt-1 text-[12.5px] text-[#444746]">Get new builds earlier and test features still in development.</p>
+                      </div>
+                      <button type="button" onClick={() => say('Opens browser settings')} className="h-9 shrink-0 rounded-full border border-[#c4c7c5] bg-white px-4 text-[13px] transition hover:bg-[#f1f3f4]">Enable</button>
+                    </div>
+                    <div className="flex items-center justify-between gap-4 p-5">
+                      <div>
+                        <h3 className="text-[15px]">Default browser</h3>
+                        <p className="mt-1 text-[12.5px] text-[#444746]">Nova is not currently your default browser.</p>
+                      </div>
+                      <button type="button" onClick={() => say('Default browser')} className="h-9 shrink-0 rounded-full border border-[#c4c7c5] bg-white px-4 text-[13px] transition hover:bg-[#f1f3f4]">Make default</button>
+                    </div>
+                  </section>
+                </>
+              )}
+              {(setTab === 'you' || setTab === 'autofill' || setTab === 'languages' || setTab === 'accessibility') && (
+                <>
+                  <div>
+                    <h2 className="text-[26px] leading-tight">{SETTING_TABS.find((t) => t.id === setTab)?.label}</h2>
+                    <p className="mt-1.5 text-[14px] text-[#444746]">
+                      {setTab === 'you' && 'Sign in to sync bookmarks, history and settings across devices.'}
+                      {setTab === 'autofill' && 'Saved passwords, addresses and payment methods will appear here.'}
+                      {setTab === 'languages' && 'Preferred languages for web pages and the browser interface.'}
+                      {setTab === 'accessibility' && 'Accessibility options like larger text and high contrast.'}
+                    </p>
+                  </div>
+                  <p className="rounded-lg border border-[#e3e3e3] bg-white px-5 py-6 text-center text-[13.5px] text-[#444746] shadow-sm">Nothing to set up here yet.</p>
+                </>
+              )}
             </div>
-          )}
-
-          <hr className="my-8 border-gray-200" />
-          <h3 className="text-[22px] font-semibold">Lucid mode</h3>
-          <div className="mt-5 flex items-center justify-between text-[19px]">Sharpen videos on all sites<Switch on={lucid} onChange={setLucid} accent={T.accent} label="Sharpen videos" /></div>
-          <input type="range" min={1} max={5} step={1} value={lucidLevel} disabled={!lucid} onChange={(e) => setLucidLevel(+e.target.value)} aria-label="Lucid mode intensity" className="mt-5 w-full disabled:opacity-40" style={{ accentColor: T.accent }} />
-
-          <hr className="my-8 border-gray-200" />
-          <h3 className="text-[22px] font-semibold">Early Bird</h3>
-          <p className="mt-4 text-[18px] leading-relaxed text-gray-500">Get new builds earlier and test features still in development.</p>
-          <button type="button" onClick={() => say('Opens browser settings')} className="mt-4 h-10 rounded-lg px-4 text-[16px] font-medium" style={{ background: T.accentSoft }}>Enable in Settings</button>
-
-          <hr className="my-8 border-gray-200" />
-          <h3 className="text-[22px] font-semibold">Privacy &amp; Security</h3>
-          <div className="mt-5 space-y-5 text-[19px]">
-            <div className="flex items-center justify-between">Block ads<Switch on={blockAds} onChange={setBlockAds} accent={T.accent} label="Block ads" /></div>
-            <div className="flex items-center justify-between">Block trackers<Switch on={blockTrackers} onChange={setBlockTrackers} accent={T.accent} label="Block trackers" /></div>
-            <div className="flex items-center justify-between">VPN<button type="button" onClick={() => say('Opens browser settings')} className="h-10 rounded-lg px-4 text-[16px] font-medium" style={{ background: T.accentSoft }}>Enable in Settings</button></div>
-            <div className="flex items-center justify-between">Browsing data<button type="button" onClick={() => { setExtra([]); try { localStorage.removeItem('dial-extra') } catch {} ; say('Browsing data cleared') }} className="h-10 rounded-lg px-4 text-[16px] font-medium" style={{ background: T.accentSoft }}>Clear</button></div>
           </div>
-
-          <hr className="my-8 border-gray-200" />
-          <h3 className="text-[22px] font-semibold">Default browser</h3>
-          <p className="mt-2 text-[18px] text-gray-500">Opera is not currently your default browser.</p>
-          <button type="button" onClick={() => say('Default browser')} className="mt-4 h-10 rounded-lg px-4 text-[16px] font-medium" style={{ background: T.accentSoft }}>Make Opera default browser</button>
-
-          <hr className="my-8 border-gray-200" />
-          <button type="button" onClick={() => say('Full browser settings')} className="flex items-center gap-3 text-[19px]"><Settings className="size-6" />Go to full browser settings</button>
         </aside>
       )}
       </div>
 
       {snapOpen && <SnapshotTool onClose={() => setSnapOpen(false)} accent={T.accent} say={say} />}
-      <MediaDownloader open={mediaOpen} onClose={() => setMediaOpen(false)} anchor={mediaBtn} accent={T.accent} onSaved={(n) => { say(`Saved ${n}`); setDownloads((d) => [{ id: Date.now(), name: n, status: 'Completed', ok: true }, ...d]) }} />
+      <MediaDownloader open={mediaOpen} onClose={() => setMediaOpen(false)} anchor={mediaBtn} accent={T.accent} onSaved={(n) => { say(`Saved ${n}`); setDownloads((d) => [{ id: Date.now(), name: n, state: 'done', received: 0, total: 0, time: Date.now() }, ...d]) }} />
       <ExtensionsMenu open={extOpen} onClose={() => setExtOpen(false)} anchor={extBtn} exts={exts} setExts={setExts} accent={T.accent} say={say} onInstall={installExtension} busy={crxBusy} pct={crxPct} msg={crxMsg} storeId={(/([a-p]{32})/.exec(addr) || [])[1] || ''} />
 
       {extCard && (
@@ -1835,32 +2040,75 @@ function Home() {
       )}
 
       {dlOpen && (
-        <div ref={dlRef} data-nv-overlay="downloads" role="dialog" aria-label="Downloads" className="anim-pop fixed z-50 rounded-3xl border border-black/5 bg-white/95 p-6 shadow-[0_20px_60px_rgba(0,0,0,0.3)] backdrop-blur-xl" style={{ left: dlPos.left, top: dlPos.top, width: dlPos.width }}>
-          <span className="absolute -top-[9px] size-[18px] rotate-45 rounded-sm bg-white" style={{ left: dlPos.arrow }} />
-          <h2 className="text-[22px] font-semibold">Downloads</h2>
-          <div className="mt-5 divide-y divide-gray-200 border-t border-gray-200">
-            {downloads.length === 0 && <p className="py-8 text-center text-gray-500">No recent downloads</p>}
-            {downloads.map((d) => (
-              <div key={d.id} className="row-in -mx-2 flex items-center gap-4 rounded-xl px-2 py-4 transition-colors hover:bg-gray-50">
-                <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-gray-100">
-                  <FileVideo className={`size-6 ${d.ok ? 'text-gray-800' : 'text-sky-600'}`} strokeWidth={1.6} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[17px]">{d.name}</div>
-                  <div className="text-[15px] text-gray-500">{d.status}</div>
+        <div ref={dlRef} data-nv-overlay="downloads" role="dialog" aria-label="Downloads" className="anim-pop fixed z-50 overflow-hidden rounded-[14px] border border-black/[0.08] bg-white text-[#1f1f1f] shadow-[0_6px_24px_rgba(0,0,0,0.14),0_1px_4px_rgba(0,0,0,0.06)]" style={{ left: dlPos.left, top: dlPos.top, width: dlPos.width }}>
+          {(() => {
+            const downloading = downloads.filter((d) => d.state === 'downloading').length
+            const latest = downloads[0]
+            const latestDone = !!latest && latest.state === 'done'
+            const title = downloading > 0 ? `Downloading ${downloading} file${downloading === 1 ? '' : 's'}` : latestDone ? 'Download complete' : 'Recent download history'
+            return (
+              <>
+                <div className="flex items-center justify-between gap-2 bg-white pt-[15px] pr-4 pb-[10px] pl-[18px]">
+                  <h2 className="text-[15.5px] leading-[22px] tracking-[-0.01em] text-[#1f1f1f]">{title}</h2>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {downloading === 0 && latestDone && <span className="rounded-full bg-[#e6f4ea] px-2.5 py-0.5 text-[11.5px] font-medium text-[#146c2e]">Done</span>}
+                    <button type="button" aria-label="Close" onClick={() => setDlOpen(false)} className="grid size-[22px] shrink-0 place-items-center rounded-full border-2 border-[#0b57d0] bg-white text-[#1f1f1f] transition hover:bg-[#edf2fa]">
+                      <X className="size-3" strokeWidth={2.4} />
+                    </button>
+                  </div>
                 </div>
-                {d.ok ? (
-                  <button type="button" aria-label="Show in folder" onClick={() => say('Show in folder')} className="grid size-9 place-items-center rounded-lg text-gray-500 hover:bg-gray-100"><Folder className="size-5" /></button>
-                ) : (
-                  <button type="button" aria-label="Retry download" onClick={() => say('Retry download')} className="grid size-9 place-items-center rounded-full text-gray-500 hover:bg-gray-100"><RotateCw className="size-5" /></button>
-                )}
-              </div>
-            ))}
-          </div>
-          <div className="mt-2 flex items-center justify-between">
-            <button type="button" onClick={() => setDownloads([])} className="h-11 rounded-lg bg-gray-200 px-5 text-[16px] transition hover:bg-gray-300 active:scale-95">Clear</button>
-            <button type="button" onClick={() => say('Downloads page')} className="h-11 rounded-lg bg-gray-200 px-5 text-[16px] transition hover:bg-gray-300 active:scale-95">Show more</button>
-          </div>
+                <div className="max-h-[368px] overflow-y-auto pb-1">
+                  {downloads.length === 0 && <p className="px-[18px] py-8 text-center text-[13px] text-[#444746]">No recent downloads</p>}
+                  {downloads.map((d) => {
+                    const pct = d.total > 0 ? Math.min(100, Math.round((d.received / d.total) * 100)) : 0
+                    const meta = d.state === 'downloading'
+                      ? [pct + '%', fmtBytes(d.received) && d.total > 0 ? fmtBytes(d.received) + ' / ' + fmtBytes(d.total) : '', agoStr(d.time)].filter(Boolean).join(' • ')
+                      : d.state === 'failed'
+                        ? 'Failed'
+                        : [fmtBytes(d.total || d.received), agoStr(d.time)].filter(Boolean).join(' • ')
+                    return (
+                      <div key={d.id} className="group flex min-h-[50px] items-center gap-[13px] px-[14px] py-2 pl-[18px] transition-colors hover:bg-[#f2f2f2]">
+                        <span className="grid size-5 shrink-0 place-items-center">
+                          {d.state === 'downloading'
+                            ? <Download className="size-[18px] text-[#0b57d0]" />
+                            : d.state === 'failed'
+                              ? <X className="size-[18px] text-[#b3261e]" />
+                              : <span className="grid size-5 place-items-center rounded-full bg-[#e6f4ea]"><Check className="size-3 text-[#146c2e]" /></span>}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-[13px] leading-[18px]">{d.name}</div>
+                          <div className={`truncate text-[11.5px] leading-4 ${d.state === 'failed' ? 'text-[#b3261e]' : 'text-[#444746]'}`}>{meta}</div>
+                          {d.state === 'downloading' && (
+                            <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-[#e3e3e3]">
+                              <span className="block h-full rounded-full bg-[#0b57d0] transition-[width] duration-200" style={{ width: `${pct}%` }} />
+                            </div>
+                          )}
+                        </div>
+                        <div className="hidden shrink-0 items-center gap-1 group-hover:flex">
+                          {d.state !== 'downloading' && (
+                            <>
+                              <button type="button" aria-label="Show in folder" title="Show in folder" onClick={() => hostPost({ type: 'showDownload', path: d.path || '' })} className="grid size-7 place-items-center rounded-full text-[#444746] transition hover:bg-black/10 hover:text-[#1f1f1f]">
+                                <Folder className="size-4" />
+                              </button>
+                              {d.state === 'done' && (
+                                <button type="button" aria-label="Open" title="Open" onClick={() => hostPost({ type: 'openDownload', path: d.path || '' })} className="grid size-7 place-items-center rounded-full text-[#444746] transition hover:bg-black/10 hover:text-[#1f1f1f]">
+                                  <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden><path d="M11 3.5H16.5V9M16.2 3.8L9.5 10.5M14.5 11.5V15.2C14.5 15.92 13.92 16.5 13.2 16.5H4.8C4.08 16.5 3.5 15.92 3.5 15.2V6.8C3.5 6.08 4.08 5.5 4.8 5.5H8.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+                <button type="button" onClick={() => { setDlOpen(false); setSetTab('downloads'); setPanel('setup') }} className="flex w-full items-center justify-between border-t border-[#e3e3e3] bg-white pt-3 pr-4 pb-[13px] pl-[18px] text-left transition-colors hover:bg-[#f2f2f2]">
+                  <span className="text-[13px] font-medium leading-[18px]">Full download history</span>
+                  <svg width="15" height="15" viewBox="0 0 20 20" fill="none" className="text-[#444746]" aria-hidden><path d="M11 3.5H16.5V9M16.2 3.8L9.5 10.5M14.5 11.5V15.2C14.5 15.92 13.92 16.5 13.2 16.5H4.8C4.08 16.5 3.5 15.92 3.5 15.2V6.8C3.5 6.08 4.08 5.5 4.8 5.5H8.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                </button>
+              </>
+            )
+          })()}
         </div>
       )}
 

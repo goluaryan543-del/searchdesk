@@ -18,7 +18,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.7.1";
+        public const string Version = "1.7.2";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -259,8 +259,10 @@ namespace Nova
                             string dir = DownloadsDir();
                             string name = Path.GetFileName(dfile);
                             if (string.IsNullOrWhiteSpace(name)) name = "download";
-                            e.ResultFilePath = Path.Combine(dir, name);
+                            string target = Path.Combine(dir, name);
+                            e.ResultFilePath = target;
                             e.Handled = true;
+                            if (e.DownloadOperation != null) TrackDownload(e.DownloadOperation, name, target);
                         }
                     }
                     catch { }
@@ -409,6 +411,86 @@ namespace Nova
             });
         }
 
+        // Real downloads (Chrome-style popup). Progress WebView2 ke DownloadOperation se aata hai.
+        private sealed class DlEntry
+        {
+            public int Id { get; set; }
+            public string Name { get; set; } = "";
+            public string Path { get; set; } = "";
+            public string State { get; set; } = "downloading";
+            public long Received { get; set; }
+            public long Total { get; set; }
+            public long Time { get; set; }
+        }
+
+        private readonly List<DlEntry> _downloads = new List<DlEntry>();
+        private int _dlNextId = 1;
+        private DateTime _dlLastPost = DateTime.MinValue;
+
+        private void PostDownloads()
+        {
+            try
+            {
+                PostChrome(new
+                {
+                    type = "downloads",
+                    items = _downloads.Select(d => new { id = d.Id, name = d.Name, state = d.State, received = d.Received, total = d.Total, path = d.Path, time = d.Time }).ToList(),
+                });
+            }
+            catch { }
+        }
+
+        private void PostDownloadsThrottled()
+        {
+            try
+            {
+                var now = DateTime.UtcNow;
+                if ((now - _dlLastPost).TotalMilliseconds < 200) return;
+                _dlLastPost = now;
+                PostDownloads();
+            }
+            catch { }
+        }
+
+        private void TrackDownload(CoreWebView2DownloadOperation op, string name, string path)
+        {
+            try
+            {
+                var ent = new DlEntry
+                {
+                    Id = _dlNextId++,
+                    Name = name,
+                    Path = path,
+                    State = "downloading",
+                    Time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                };
+                try { ent.Total = op.TotalBytesToReceive; ent.Received = op.BytesReceived; } catch { }
+                _downloads.Insert(0, ent);
+                if (_downloads.Count > 40) _downloads.RemoveRange(40, _downloads.Count - 40);
+                PostDownloads();
+                op.BytesReceivedChanged += (s, e) =>
+                {
+                    try { ent.Received = op.BytesReceived; if (op.TotalBytesToReceive > 0) ent.Total = op.TotalBytesToReceive; PostDownloadsThrottled(); } catch { }
+                };
+                op.StateChanged += (s, e) =>
+                {
+                    try
+                    {
+                        if (op.State == CoreWebView2DownloadState.Completed)
+                        {
+                            ent.State = "done";
+                            if (op.TotalBytesToReceive > 0) ent.Total = op.TotalBytesToReceive;
+                            ent.Received = ent.Total > 0 ? ent.Total : ent.Received;
+                        }
+                        else if (op.State == CoreWebView2DownloadState.Interrupted) ent.State = "failed";
+                        PostDownloads();
+                    }
+                    catch { }
+                };
+            }
+            catch { }
+        }
+
         private void SendUrl()
         {
             try
@@ -466,6 +548,46 @@ namespace Nova
                                 root.TryGetProperty("y", out var exy) ? exy.GetInt32() : 0,
                                 root.TryGetProperty("w", out var exw) ? exw.GetInt32() : 0,
                                 root.TryGetProperty("h", out var exh) ? exh.GetInt32() : 0);
+                            break;
+                        case "openDownloadsFolder":
+                            try
+                            {
+                                string dd = DownloadsDir();
+                                Directory.CreateDirectory(dd);
+                                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "\"" + dd + "\"") { UseShellExecute = true });
+                            }
+                            catch { }
+                            break;
+                        case "diskSpace":
+                            try
+                            {
+                                string dd = DownloadsDir();
+                                Directory.CreateDirectory(dd);
+                                var di = new DriveInfo(Path.GetPathRoot(dd));
+                                long used = 0;
+                                try { foreach (var f in Directory.GetFiles(dd)) { try { used += new FileInfo(f).Length; } catch { } } } catch { }
+                                PostChrome(new { type = "diskSpace", free = di.AvailableFreeSpace, total = di.TotalSize, used, drive = di.Name.TrimEnd('\\'), dir = dd });
+                            }
+                            catch { }
+                            break;
+                        case "getDownloads":
+                            PostDownloads();
+                            break;
+                        case "clearDownloads":
+                            _downloads.Clear();
+                            PostDownloads();
+                            break;
+                        case "openDownload":
+                            {
+                                string dp = root.TryGetProperty("path", out var dpEl) ? (dpEl.GetString() ?? "") : "";
+                                if (dp.Length > 0 && File.Exists(dp)) { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dp) { UseShellExecute = true }); } catch { } }
+                            }
+                            break;
+                        case "showDownload":
+                            {
+                                string dp = root.TryGetProperty("path", out var dpEl) ? (dpEl.GetString() ?? "") : "";
+                                if (dp.Length > 0) { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "/select,\"" + dp + "\"") { UseShellExecute = true }); } catch { } }
+                            }
                             break;
                         case "getHistory":
                             PostHistory();
