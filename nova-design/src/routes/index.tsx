@@ -17,10 +17,7 @@ import {
   X,
   Box,
   EllipsisVertical,
-  Moon,
-  Pencil,
   Settings,
-  VolumeX,
   Star,
   Heart,
   SquarePen,
@@ -1538,11 +1535,6 @@ function Home() {
               const on = theme === id
               return (
                 <button key={id} type="button" aria-pressed={on} onClick={() => applyTheme(id)} className="relative flex h-[150px] flex-col justify-between rounded-xl bg-cover bg-center p-2.5 text-left" style={{ backgroundImage: id === 'classic' ? t.thumb : `url(${t.thumb})`, boxShadow: on ? `0 0 0 3px ${T.accent}` : undefined }}>
-                  <span className="flex items-center gap-3 text-white">
-                    <Moon className="size-5" />
-                    {id === 'christmas' && <VolumeX className="size-5" />}
-                    <Pencil className="size-5" />
-                  </span>
                   <span className="rounded-lg bg-white px-2.5 py-2.5 text-[17px] text-gray-900">{t.label}</span>
                 </button>
               )
