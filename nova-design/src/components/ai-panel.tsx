@@ -41,6 +41,13 @@ const TOOLS = [
   fn('save_skill', 'Save the steps you just did as a reusable skill.', { name: { type: 'string' } }, ['name']),
   fn('list_skills', 'List saved skills.'),
   fn('get_skill', 'Show the steps of a saved skill.', { name: { type: 'string' } }, ['name']),
+  fn('get_text', 'Read the visible text of the page (prices, dates, seat numbers, order totals). Use limit to get more.', { limit: { type: 'number' } }),
+  fn('find_text', 'Find text on the page and scroll to it. Returns found and count.', { text: { type: 'string' } }, ['text']),
+  fn('scroll_to', 'Scroll an element (by ref or text) into the middle of the screen.', { ref: { type: 'string' }, text: { type: 'string' } }),
+  fn('wait', 'Wait a moment (ms, up to 10000) for a slow page or animation.', { ms: { type: 'number' } }),
+  fn('fill_form', 'Fill several fields in one call (fast for booking/order forms).', { fields: { type: 'array', items: { type: 'object', properties: { ref: { type: 'string' }, text: { type: 'string' }, submit: { type: 'boolean' } } } } }, ['fields']),
+  fn('plan', 'Write or update your step plan for a long task so you do not lose track.', { steps: { type: 'array', items: { type: 'string' } } }, ['steps']),
+  fn('ask_user', 'Ask the user a question when you need info only they have (OTP, card details, which option to pick, address).', { question: { type: 'string' } }, ['question']),
 ]
 
 const VISION_HINTS = ['qwen3.8', 'kimi', 'llama-4-scout', 'gemma-4', 'llama-3.2-11b', 'deepseek-v4']
@@ -56,7 +63,10 @@ Rules:
 7. If the user asks for a screenshot, call screenshot — it is saved to Downloads and shown to the user in the chat.
 8. Use remember to store a site note you learned (e.g. "YouTube: after load, the search box is the input element").
 9. Never pay, buy, delete, send or submit on the user's behalf without asking — those clicks show a confirm card to the user.
-10. Work until the task is done, then answer briefly in the same language the user wrote (Hinglish/Hindi or English).`
+10. For long tasks (booking, ordering, filling a form over many pages) use plan to write the steps, then work step by step: fill forms with fill_form, read details with get_text, and check the result after each step.
+11. If you need something only the user has (OTP, card number, address, which option they want), call ask_user and wait for the answer — never guess.
+12. If a page is slow or a step failed, wait and read_page again; do not give up after one try.
+13. Work until the task is done, then answer briefly in the same language the user wrote (Hinglish/Hindi or English).`
 
 function loadMem(): Record<string, string[]> {
   try { return JSON.parse(localStorage.getItem('crawl-memory') || '{}') } catch { return {} }
@@ -86,6 +96,10 @@ export function AiPanel({ open, onClose, accent, soft, say, tabs, active, addr, 
   const [hasKey, setHasKey] = useState(false)
   const [testMsg, setTestMsg] = useState('')
   const [confirmReq, setConfirmReq] = useState<{ name: string; args: Record<string, unknown>; label: string } | null>(null)
+  const [askReq, setAskReq] = useState<{ question: string } | null>(null)
+  const [askText, setAskText] = useState('')
+  const askResolve = useRef<((v: string) => void) | null>(null)
+  const [planSteps, setPlanSteps] = useState<string[]>([])
   const confirmResolve = useRef<((ok: boolean) => void) | null>(null)
   const end = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -184,6 +198,20 @@ export function AiPanel({ open, onClose, accent, soft, say, tabs, active, addr, 
       try { localStorage.setItem('crawl-skills', JSON.stringify(sk)) } catch { /* ignore */ }
       return JSON.stringify({ ok: true, name: nm, steps: sk[nm].length })
     }
+    if (name === 'plan') {
+      const raw = Array.isArray(args.steps) ? (args.steps as unknown[]).map((x) => String(x)) : []
+      setPlanSteps(raw)
+      return JSON.stringify({ ok: true, steps: raw })
+    }
+    if (name === 'ask_user') {
+      const question = String(args.question || '').trim()
+      if (!question) return JSON.stringify({ ok: false, err: 'question missing' })
+      return new Promise<string>((resolve) => {
+        askResolve.current = resolve
+        setAskText('')
+        setAskReq({ question })
+      })
+    }
     if (name === 'list_skills') return JSON.stringify(Object.keys(loadSkills()))
     if (name === 'get_skill') {
       const sk = loadSkills()
@@ -194,8 +222,8 @@ export function AiPanel({ open, onClose, accent, soft, say, tabs, active, addr, 
   }
 
   async function runTool(name: string, args: Record<string, unknown>): Promise<string> {
-    const local = designTool(name, args)
-    if (local !== null) return local
+    const local = designTool(name, args) as string | Promise<string> | null
+    if (local !== null) return await local
     if (!access) return JSON.stringify({ ok: false, err: 'page access is off' })
     setStatus(`Chal raha hoon: ${name}`)
     const r = await call({ type: 'aiTool', name, args })
@@ -240,13 +268,17 @@ export function AiPanel({ open, onClose, accent, soft, say, tabs, active, addr, 
     convo.push({ role: 'user', content: q })
     const vision = VISION_HINTS.some((v) => model.toLowerCase().includes(v))
     try {
-      const MAX_STEPS = 24
+      const MAX_STEPS = 200
+      const MAX_MS = 25 * 60 * 1000
+      const startedAt = Date.now()
       const sigCount: Record<string, number> = {}
       let lastSig = ''
       let repeat = 0
       for (let step = 0; step < MAX_STEPS; step++) {
         if (stopRef.current) { setMsgs((m) => [...m, { role: 'bot', text: 'Ruk gaya.' }]); return }
-        setStatus(`Soch raha hoon… (step ${step + 1}/${MAX_STEPS})`)
+        if (Date.now() - startedAt > MAX_MS) { setMsgs((m) => [...m, { role: 'bot', text: 'Time limit (25 min) khatam ho gaya, isliye ruk raha hoon.' }]); return }
+        const mins = Math.floor((Date.now() - startedAt) / 60000)
+        setStatus(`Kaam chal raha hai… step ${step + 1}${mins > 0 ? ` · ${mins} min` : ''}`)
         const res = await call({ type: 'aiAsk', messages: convo, tools: TOOLS })
         if (!res.ok) { setMsgs((m) => [...m, { role: 'bot', text: 'Error: ' + (res.err || 'jawab nahi mila') }]); return }
         const calls = (res.toolCalls || []) as { id: string; function: { name: string; arguments: string } }[]
@@ -379,6 +411,24 @@ export function AiPanel({ open, onClose, accent, soft, say, tabs, active, addr, 
           )}
           <div ref={end} />
         </div>
+
+        {askReq && (
+          <div className="mx-3 mb-2 rounded-2xl border border-sky-300 bg-sky-50 p-3 text-[14px] text-sky-900">
+            <p className="font-medium">Crawl AI aap se poochh raha hai:</p>
+            <p className="mt-1 break-words">{askReq.question}</p>
+            <form onSubmit={(e) => { e.preventDefault(); const r = askResolve.current; askResolve.current = null; setAskReq(null); if (r) r(askText.trim()) }} className="mt-2 flex gap-2">
+              <input value={askText} onChange={(e) => setAskText(e.target.value)} autoFocus aria-label="Answer Crawl AI" placeholder="Apna jawab likho…" className="h-9 min-w-0 flex-1 rounded-lg border border-sky-300 bg-white px-2.5 text-[14px] outline-none" />
+              <button type="submit" className="h-9 shrink-0 rounded-lg bg-sky-600 px-3 text-[13px] font-medium text-white">Bhejo</button>
+            </form>
+          </div>
+        )}
+
+        {planSteps.length > 0 && busy && (
+          <div className="mx-3 mb-2 rounded-2xl bg-gray-50 p-2.5 text-[12.5px] text-gray-600">
+            <div className="mb-1 font-medium text-gray-800">Plan</div>
+            {planSteps.slice(0, 8).map((st, i) => (<div key={i} className="truncate">• {st}</div>))}
+          </div>
+        )}
 
         {confirmReq && (
           <div className="mx-3 mb-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-[14px] text-amber-900">

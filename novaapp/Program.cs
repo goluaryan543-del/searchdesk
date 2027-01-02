@@ -18,7 +18,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.8.2";
+        public const string Version = "1.8.3";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -2576,7 +2576,7 @@ namespace Nova
 """;
 
         private static readonly Regex RiskyText = new Regex(
-            "\\b(pay|payment|buy|purchase|order now|place order|checkout|delete|remove|confirm|submit|send|post|logout|sign out|unsubscribe|cancel order)\\b",
+            "\\b(pay|payment|buy|purchase|order now|place order|checkout|book now|confirm booking|complete booking|reserve|delete|remove|confirm|submit|send|post|logout|sign out|unsubscribe|cancel order|cancel booking)\\b",
             RegexOptions.IgnoreCase);
 
         private async Task<JsonElement?> JsJson(string js)
@@ -2883,6 +2883,84 @@ namespace Nova
                         await Task.Delay(1400);
                         data = "{\"ok\":true}";
                         break;
+                    case "get_text":
+                        {
+                            int limit = args.TryGetProperty("limit", out var limEl) && limEl.ValueKind == JsonValueKind.Number ? Math.Min(Math.Max(limEl.GetInt32(), 500), 12000) : 6000;
+                            var j = await JsJson("(function(n){var b=document.body?document.body.innerText:'';b=b.replace(/\\n{3,}/g,'\\n\\n').trim();return JSON.stringify({len:b.length,text:b.slice(0,n)})})(" + limit + ")");
+                            data = j != null ? j.Value.GetRawText() : "{}";
+                            break;
+                        }
+                    case "find_text":
+                        {
+                            string ft = args.TryGetProperty("text", out var ftEl) ? (ftEl.GetString() ?? "") : "";
+                            if (ft.Length == 0) { ok = false; data = "{\"ok\":false,\"err\":\"text missing\"}"; break; }
+                            var j = await JsJson("(function(t){t=String(t).toLowerCase();var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);var n=null;var count=0;var hit=null;while((n=w.nextNode())){var v=(n.nodeValue||'').toLowerCase();if(v.indexOf(t)>=0){count++;if(!hit){var el=n.parentElement;if(el&&el.offsetParent!==null){hit=el;el.scrollIntoView({block:'center'});}}}}return JSON.stringify({found:count>0,count:count})})(" + JsonSerializer.Serialize(ft) + ")");
+                            data = j != null ? j.Value.GetRawText() : "{}";
+                            if (j != null && j.Value.TryGetProperty("found", out var ff) && ff.ValueKind == JsonValueKind.False) ok = false;
+                            break;
+                        }
+                    case "scroll_to":
+                        {
+                            var j = await JsJson("(function(a){var el=null;if(a.ref){el=document.querySelector('[data-nv-ref=\"'+a.ref+'\"]')}if(!el&&a.text){var t=String(a.text).toLowerCase();var all=document.querySelectorAll('a,button,h1,h2,h3,h4,div,span,li,td,th,p');for(var i=0;i<all.length;i++){var e=all[i];var tx=(e.innerText||'').replace(/\\s+/g,' ').trim().toLowerCase();if(tx&&tx.indexOf(t)>=0&&e.offsetParent!==null){el=e;break}}}if(!el)return JSON.stringify({ok:false,err:'not found'});el.scrollIntoView({block:'center'});var r=el.getBoundingClientRect();return JSON.stringify({ok:true,y:Math.round(window.scrollY),top:Math.round(r.top)})})(" + args.GetRawText() + ")");
+                            data = j != null ? j.Value.GetRawText() : "{}";
+                            break;
+                        }
+                    case "wait":
+                        {
+                            int wms = args.TryGetProperty("ms", out var wEl) && wEl.ValueKind == JsonValueKind.Number ? Math.Min(Math.Max(wEl.GetInt32(), 100), 10000) : 1500;
+                            await Task.Delay(wms);
+                            data = "{\"ok\":true,\"ms\":" + wms + "}";
+                            break;
+                        }
+                    case "fill_form":
+                        {
+                            // Ek call me kai fields: [{ref:"e3",text:"..."}, ...]
+                            var results = new List<string>();
+                            if (args.TryGetProperty("fields", out var fieldsEl) && fieldsEl.ValueKind == JsonValueKind.Array)
+                            {
+                                foreach (var f in fieldsEl.EnumerateArray())
+                                {
+                                    try
+                                    {
+                                        string fref = f.TryGetProperty("ref", out var frEl) ? (frEl.GetString() ?? "") : "";
+                                        string ftext = f.TryGetProperty("text", out var ftx) ? (ftx.GetString() ?? "") : "";
+                                        bool fsubmit = f.TryGetProperty("submit", out var fsub) && fsub.ValueKind == JsonValueKind.True;
+                                        if (fref.Length == 0) { results.Add("{\"ref\":\"\",\"ok\":false,\"err\":\"ref missing\"}"); continue; }
+                                        using (var doc2 = JsonDocument.Parse("{\"ref\":" + JsonSerializer.Serialize(fref) + "}"))
+                                        {
+                                            var t = await FindTarget(doc2.RootElement, true);
+                                            if (t == null || !t.Value.TryGetProperty("found", out var ffound) || ffound.ValueKind != JsonValueKind.True)
+                                            {
+                                                results.Add("{\"ref\":" + JsonSerializer.Serialize(fref) + ",\"ok\":false,\"err\":\"not found\"}");
+                                                continue;
+                                            }
+                                            if (t.Value.TryGetProperty("password", out var fpw) && fpw.ValueKind == JsonValueKind.True && !force)
+                                            {
+                                                results.Add("{\"ref\":" + JsonSerializer.Serialize(fref) + ",\"ok\":false,\"needsConfirm\":true,\"label\":\"password field\"}");
+                                                continue;
+                                            }
+                                            int fx = t.Value.GetProperty("x").GetInt32();
+                                            int fy = t.Value.GetProperty("y").GetInt32();
+                                            await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", "{\"type\":\"mousePressed\",\"x\":" + fx + ",\"y\":" + fy + ",\"button\":\"left\",\"clickCount\":1}");
+                                            await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", "{\"type\":\"mouseReleased\",\"x\":" + fx + ",\"y\":" + fy + ",\"button\":\"left\",\"clickCount\":1}");
+                                            await _content.CoreWebView2.ExecuteScriptAsync("document.activeElement && document.activeElement.select && document.activeElement.select()");
+                                            await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.insertText", "{\"text\":" + JsonSerializer.Serialize(ftext) + "}");
+                                            if (fsubmit)
+                                            {
+                                                await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", "{\"type\":\"keyDown\",\"key\":\"Enter\",\"code\":\"Enter\",\"windowsVirtualKeyCode\":13}");
+                                                await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", "{\"type\":\"keyUp\",\"key\":\"Enter\",\"code\":\"Enter\",\"windowsVirtualKeyCode\":13}");
+                                                await Task.Delay(900);
+                                            }
+                                            results.Add("{\"ref\":" + JsonSerializer.Serialize(fref) + ",\"ok\":true}");
+                                            await Task.Delay(120);
+                                        }
+                                    }
+                                    catch (Exception fex) { results.Add("{\"ok\":false,\"err\":" + JsonSerializer.Serialize(fex.Message) + "}"); }
+                                }
+                            }
+                            data = "{\"ok\":true,\"results\":[" + string.Join(",", results) + "]}";
+                            break;
+                        }
                     default:
                         ok = false;
                         data = "{\"ok\":false,\"err\":\"unknown tool\"}";
