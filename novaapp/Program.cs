@@ -16,7 +16,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.2.4";
+        public const string Version = "1.2.5";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -157,8 +157,12 @@ namespace Nova
                         if (isCrx)
                         {
                             e.Cancel = true;
+                            e.Handled = true;   // hides the WebView2 "Download error: Download canceled" toast
                             string did = CrxIdFromUrl(du);
                             if (did.Length == 0) did = CrxIdFromUrl(dfile);
+                            if (did.Length == 0) { try { did = CrxIdFromUrl(_content.CoreWebView2.Source ?? ""); } catch { } }
+                            if (did.Length == 0) { try { did = CrxIdFromUrl(e.DownloadOperation != null ? (e.DownloadOperation.OriginalRequestUri ?? "") : ""); } catch { } }
+                            PostChrome(new { type = "toast", text = "Extension download shuru…" });
                             _ = DownloadCrxAsync(did, "");
                         }
                         else
@@ -182,6 +186,37 @@ namespace Nova
                 {
                     e.Handled = true;
                     try { _side.CoreWebView2.Navigate(e.Uri); } catch { }
+                };
+                _side.CoreWebView2.DownloadStarting += (s, e) =>
+                {
+                    // Fallback: the CRX is fetched by the browser's own network stack.
+                    try
+                    {
+                        string du = e.DownloadOperation != null ? (e.DownloadOperation.Uri ?? "") : "";
+                        string dfile = e.ResultFilePath ?? "";
+                        string name = Path.GetFileName(dfile);
+                        if (string.IsNullOrWhiteSpace(name) || !name.EndsWith(".crx", StringComparison.OrdinalIgnoreCase)) name = "extension-" + (CrxIdFromUrl(du).Length > 0 ? CrxIdFromUrl(du) : "nova") + ".crx";
+                        string target = Path.Combine(DownloadsDir(), name);
+                        e.ResultFilePath = target;
+                        e.Handled = true;
+                        var op = e.DownloadOperation;
+                        if (op != null)
+                        {
+                            string cid = CrxIdFromUrl(du);
+                            op.StateChanged += (s2, e2) =>
+                            {
+                                try
+                                {
+                                    if (op.State == CoreWebView2DownloadState.Completed)
+                                        PostChrome(new { type = "crxResult", ok = true, id = cid, path = target, err = "", name = Path.GetFileNameWithoutExtension(target) });
+                                    else if (op.State == CoreWebView2DownloadState.Interrupted)
+                                        PostChrome(new { type = "crxResult", ok = false, id = cid, path = "", err = "Browser download failed (" + op.InterruptReason + ")", name = "" });
+                                }
+                                catch { }
+                            };
+                        }
+                    }
+                    catch { }
                 };
 
                 LoadAiConfig();
@@ -523,8 +558,10 @@ namespace Nova
                     if (fileUrl.Length == 0 && url.Length > 0) fileUrl = url;
                     if (fileUrl.Length > 0)
                     {
-                        using (var res = await http.GetAsync(fileUrl, HttpCompletionOption.ResponseHeadersRead))
+                        try
                         {
+                            using (var res = await http.GetAsync(fileUrl, HttpCompletionOption.ResponseHeadersRead))
+                            {
                             if (!res.IsSuccessStatusCode)
                             {
                                 err = "Store " + (int)res.StatusCode;
@@ -574,6 +611,23 @@ namespace Nova
                                     err = "The store returned an empty file";
                                 }
                             }
+                        }
+                        catch (Exception hex)
+                        {
+                            err = hex.Message;
+                        }
+                        if (!ok && fileUrl.Length > 0)
+                        {
+                            // HttpClient could not get it: let the browser's own stack try.
+                            try
+                            {
+                                if (_side.CoreWebView2 != null)
+                                {
+                                    _side.CoreWebView2.Navigate(fileUrl);
+                                    return; // the side DownloadStarting handler posts crxResult
+                                }
+                            }
+                            catch { }
                         }
                     }
                     else err = noupdate == "noupdate"
