@@ -16,7 +16,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.1.4";
+        public const string Version = "1.2.0";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -827,6 +827,63 @@ namespace Nova
         }
 
         // Page tools the AI can call: the page lives in this webview, so only the host can act.
+        private const string ElementMapJs = @"(function(){
+  var sel='a[href],button,input:not([type=hidden]),select,textarea,[role=button],[role=link],[role=tab],[role=menuitem],[onclick],[contenteditable=true]';
+  var els=[].slice.call(document.querySelectorAll(sel));
+  var out=[], n=0, seen={};
+  els.forEach(function(e){
+    if(e.offsetParent===null) return;
+    var r=e.getBoundingClientRect();
+    if(r.width<4||r.height<4) return;
+    if(r.bottom< -window.innerHeight || r.top>window.innerHeight*4) return;
+    var t=(e.innerText||e.value||e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.getAttribute('title')||'').replace(/\s+/g,' ').trim().slice(0,80);
+    var key=e.tagName+'|'+t+'|'+Math.round(r.top/8);
+    if(seen[key]) return;
+    seen[key]=1;
+    n++;
+    e.setAttribute('data-nv-id', n);
+    out.push({id:n, tag:e.tagName.toLowerCase(), type:(e.getAttribute('type')||''), text:t});
+  });
+  var txt=(document.body?document.body.innerText:'').replace(/\n{3,}/g,'\n\n').slice(0,6000);
+  return JSON.stringify({title:document.title,url:location.href,text:txt,elements:out.slice(0,60)});
+})()";
+
+        private static readonly Regex RiskyText = new Regex(
+            "\\b(pay|payment|buy|purchase|order now|place order|checkout|delete|remove|confirm|submit|send|post|logout|sign out|unsubscribe|cancel order)\\b",
+            RegexOptions.IgnoreCase);
+
+        private async Task<JsonElement?> JsJson(string js)
+        {
+            string r = await _content.CoreWebView2.ExecuteScriptAsync(js);
+            string inner = JsonSerializer.Deserialize<string>(r) ?? "{}";
+            try { using (var d = JsonDocument.Parse(inner)) return d.RootElement.Clone(); }
+            catch { return null; }
+        }
+
+        private async Task<JsonElement?> FindTarget(JsonElement args, bool needInput)
+        {
+            string js = "(function(a){var el=null;if(a.id){el=document.querySelector('[data-nv-id=\"'+a.id+'\"]')}" +
+                "if(!el&&a.selector){try{el=document.querySelector(a.selector)}catch(e){}}" +
+                "if(!el&&a.text){var t=String(a.text).toLowerCase();var all=document.querySelectorAll('a,button,[role=button],[role=link],input,select,textarea,summary,li,div,span');" +
+                "for(var i=0;i<all.length;i++){var e=all[i];var tx=(e.innerText||e.value||e.getAttribute('aria-label')||e.getAttribute('placeholder')||'').replace(/\\s+/g,' ').trim().toLowerCase();" +
+                "if(tx&&tx.indexOf(t)>=0&&e.offsetParent!==null){el=e;break}}}" +
+                (needInput ? "if(!el){var ins=document.querySelectorAll('input:not([type=hidden]),textarea,[contenteditable=true]');for(var j=0;j<ins.length;j++){if(ins[j].offsetParent!==null){el=ins[j];break}}}" : "") +
+                "if(!el)return JSON.stringify({found:false});" +
+                "el.scrollIntoView({block:'center'});var r=el.getBoundingClientRect();" +
+                "return JSON.stringify({found:true,x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2),label:(el.innerText||el.value||el.getAttribute('aria-label')||'').replace(/\\s+/g,' ').trim().slice(0,80),tag:el.tagName.toLowerCase(),type:(el.getAttribute('type')||''),readonly:el.readOnly===true,password:(el.getAttribute('type')||'')==='password'})})(" + (args.GetRawText()) + ")";
+            return await JsJson(js);
+        }
+
+        private async Task PageState(JsonElement? target)
+        {
+            try
+            {
+                var st = await JsJson("(function(){return JSON.stringify({url:location.href,title:document.title,y:Math.round(window.scrollY),len:(document.body?document.body.innerText.length:0)})})()");
+                if (st != null) { using (var d = JsonDocument.Parse(st.Value.GetRawText())) { } }
+            }
+            catch { }
+        }
+
         private async Task AiToolAsync(string id, string name, string argsJson)
         {
             bool ok = true;
@@ -834,82 +891,158 @@ namespace Nova
             try
             {
                 string a = argsJson ?? "{}";
+                JsonElement args;
+                using (var d = JsonDocument.Parse(a)) args = d.RootElement.Clone();
+                bool force = args.TryGetProperty("force", out var fEl) && fEl.ValueKind == JsonValueKind.True;
+
                 switch (name)
                 {
                     case "read_page":
                         {
-                            string js = "(function(){var t=document.body?document.body.innerText:'';t=t.replace(/\\n{3,}/g,'\\n\\n').slice(0,7000);return JSON.stringify({title:document.title,url:location.href,text:t})})()";
-                            string r = await _content.CoreWebView2.ExecuteScriptAsync(js);
-                            data = JsonSerializer.Deserialize<string>(r) ?? "{}";
+                            var j = await JsJson(ElementMapJs);
+                            data = j != null ? j.Value.GetRawText() : "{}";
+                            break;
+                        }
+                    case "page_state":
+                        {
+                            var j = await JsJson("(function(){return JSON.stringify({url:location.href,title:document.title,y:Math.round(window.scrollY)})})()");
+                            data = j != null ? j.Value.GetRawText() : "{}";
                             break;
                         }
                     case "click":
+                    case "hover":
                         {
-                            string js = "(function(a){var el=null;if(a.selector){try{el=document.querySelector(a.selector)}catch(e){}}if(!el&&a.text){var all=document.querySelectorAll('a,button,[role=button],input[type=submit],[role=link],summary,li,div');var t=a.text.toLowerCase();for(var i=0;i<all.length;i++){var e=all[i];var tx=(e.innerText||e.value||e.getAttribute('aria-label')||'').trim().toLowerCase();if(tx&&tx.indexOf(t)>=0&&e.offsetParent!==null){el=e;break}}}if(!el)return JSON.stringify({found:false});el.scrollIntoView({block:'center'});var r=el.getBoundingClientRect();return JSON.stringify({found:true,x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2),label:(el.innerText||el.getAttribute('aria-label')||'').trim().slice(0,60)})})(" + a + ")";
-                            string r = await _content.CoreWebView2.ExecuteScriptAsync(js);
-                            string j = JsonSerializer.Deserialize<string>(r) ?? "{}";
-                            using (var d = JsonDocument.Parse(j))
+                            var t = await FindTarget(args, false);
+                            if (t == null || !t.Value.TryGetProperty("found", out var found) || found.ValueKind != JsonValueKind.True)
                             {
-                                if (d.RootElement.TryGetProperty("found", out var f) && f.ValueKind == JsonValueKind.True)
-                                {
-                                    int x = d.RootElement.GetProperty("x").GetInt32();
-                                    int y = d.RootElement.GetProperty("y").GetInt32();
-                                    string mv = "{\"type\":\"mouseMoved\",\"x\":" + x + ",\"y\":" + y + "}";
-                                    string down = "{\"type\":\"mousePressed\",\"x\":" + x + ",\"y\":" + y + ",\"button\":\"left\",\"clickCount\":1}";
-                                    string up = "{\"type\":\"mouseReleased\",\"x\":" + x + ",\"y\":" + y + ",\"button\":\"left\",\"clickCount\":1}";
-                                    await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", mv);
-                                    await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", down);
-                                    await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", up);
-                                    data = "{\"ok\":true,\"clicked\":" + JsonSerializer.Serialize(d.RootElement.TryGetProperty("label", out var lb) ? (lb.GetString() ?? "") : "") + "}";
-                                }
-                                else { ok = false; data = "{\"ok\":false,\"err\":\"element not found\"}"; }
+                                ok = false; data = "{\"ok\":false,\"err\":\"element not found — read_page se naya element id lo\"}";
+                                break;
                             }
+                            string label = t.Value.TryGetProperty("label", out var lb) ? (lb.GetString() ?? "") : "";
+                            if (name == "click" && !force && RiskyText.IsMatch(label))
+                            {
+                                data = "{\"ok\":false,\"needsConfirm\":true,\"label\":" + JsonSerializer.Serialize(label) + "}";
+                                break;
+                            }
+                            int x = t.Value.GetProperty("x").GetInt32();
+                            int y = t.Value.GetProperty("y").GetInt32();
+                            await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", "{\"type\":\"mouseMoved\",\"x\":" + x + ",\"y\":" + y + "}");
+                            if (name == "click")
+                            {
+                                await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", "{\"type\":\"mousePressed\",\"x\":" + x + ",\"y\":" + y + ",\"button\":\"left\",\"clickCount\":1}");
+                                await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", "{\"type\":\"mouseReleased\",\"x\":" + x + ",\"y\":" + y + ",\"button\":\"left\",\"clickCount\":1}");
+                                await Task.Delay(700);
+                            }
+                            var st = await JsJson("(function(){return JSON.stringify({url:location.href,title:document.title})})()");
+                            data = "{\"ok\":true,\"label\":" + JsonSerializer.Serialize(label) + ",\"after\":" + (st != null ? st.Value.GetRawText() : "{}") + "}";
                             break;
                         }
                     case "type":
                         {
-                            string js = "(function(a){var el=null;if(a.selector){try{el=document.querySelector(a.selector)}catch(e){}}if(!el){var ins=document.querySelectorAll('input:not([type=hidden]),textarea,[contenteditable=true]');for(var i=0;i<ins.length;i++){if(ins[i].offsetParent!==null){el=ins[i];break}}}if(!el)return JSON.stringify({ok:false,err:'input not found'});el.focus();var v=a.text||'';if(el.isContentEditable){el.innerText=v}else{var set=Object.getOwnPropertyDescriptor(el.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value');if(set&&set.set){set.set.call(el,v)}else{el.value=v}}el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));return JSON.stringify({ok:true})})(" + a + ")";
-                            string r = await _content.CoreWebView2.ExecuteScriptAsync(js);
-                            data = JsonSerializer.Deserialize<string>(r) ?? "{}";
-                            if (data.IndexOf("\"ok\":true") < 0) ok = false;
+                            var t = await FindTarget(args, true);
+                            if (t == null || !t.Value.TryGetProperty("found", out var found) || found.ValueKind != JsonValueKind.True)
+                            {
+                                ok = false; data = "{\"ok\":false,\"err\":\"input not found\"}";
+                                break;
+                            }
+                            if (t.Value.TryGetProperty("password", out var pw) && pw.ValueKind == JsonValueKind.True && !force)
+                            {
+                                data = "{\"ok\":false,\"needsConfirm\":true,\"label\":\"password field\"}";
+                                break;
+                            }
+                            int x = t.Value.GetProperty("x").GetInt32();
+                            int y = t.Value.GetProperty("y").GetInt32();
+                            string txt = args.TryGetProperty("text", out var txEl) ? (txEl.GetString() ?? "") : "";
+                            await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", "{\"type\":\"mousePressed\",\"x\":" + x + ",\"y\":" + y + ",\"button\":\"left\",\"clickCount\":1}");
+                            await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", "{\"type\":\"mouseReleased\",\"x\":" + x + ",\"y\":" + y + ",\"button\":\"left\",\"clickCount\":1}");
+                            await _content.CoreWebView2.ExecuteScriptAsync("document.activeElement && document.activeElement.select && document.activeElement.select()");
+                            await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.insertText", "{\"text\":" + JsonSerializer.Serialize(txt) + "}");
+                            if (args.TryGetProperty("submit", out var sub) && sub.ValueKind == JsonValueKind.True)
+                            {
+                                await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", "{\"type\":\"keyDown\",\"key\":\"Enter\",\"code\":\"Enter\",\"windowsVirtualKeyCode\":13}");
+                                await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", "{\"type\":\"keyUp\",\"key\":\"Enter\",\"code\":\"Enter\",\"windowsVirtualKeyCode\":13}");
+                                await Task.Delay(900);
+                            }
+                            data = "{\"ok\":true}";
                             break;
                         }
-                    case "press_enter":
+                    case "press":
                         {
-                            await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", "{\"type\":\"keyDown\",\"key\":\"Enter\",\"code\":\"Enter\",\"windowsVirtualKeyCode\":13}");
-                            await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", "{\"type\":\"keyUp\",\"key\":\"Enter\",\"code\":\"Enter\",\"windowsVirtualKeyCode\":13}");
+                            string key = args.TryGetProperty("key", out var kEl) ? (kEl.GetString() ?? "Enter") : "Enter";
+                            int vk = key == "Enter" ? 13 : (key == "Escape" ? 27 : (key == "Tab" ? 9 : 0));
+                            string code = key == "Enter" ? "Enter" : (key == "Escape" ? "Escape" : (key == "Tab" ? "Tab" : key));
+                            await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", "{\"type\":\"keyDown\",\"key\":" + JsonSerializer.Serialize(key) + ",\"code\":" + JsonSerializer.Serialize(code) + ",\"windowsVirtualKeyCode\":" + vk + "}");
+                            await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", "{\"type\":\"keyUp\",\"key\":" + JsonSerializer.Serialize(key) + ",\"code\":" + JsonSerializer.Serialize(code) + ",\"windowsVirtualKeyCode\":" + vk + "}");
+                            await Task.Delay(400);
                             data = "{\"ok\":true}";
+                            break;
+                        }
+                    case "select_option":
+                        {
+                            string js = "(function(a){var el=null;if(a.id){el=document.querySelector('[data-nv-id=\"'+a.id+'\"]')}if(!el&&a.selector){try{el=document.querySelector(a.selector)}catch(e){}}if(!el||el.tagName!=='SELECT')return JSON.stringify({ok:false,err:'select not found'});" +
+                                "var v=String(a.value||a.text||'').toLowerCase();var opt=null;for(var i=0;i<el.options.length;i++){var o=el.options[i];if(o.value.toLowerCase()===v||o.text.toLowerCase().indexOf(v)>=0){opt=o;break}}" +
+                                "if(!opt)return JSON.stringify({ok:false,err:'option not found'});el.value=opt.value;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));return JSON.stringify({ok:true,value:opt.value,text:opt.text})})(" + args.GetRawText() + ")";
+                            var j = await JsJson(js);
+                            data = j != null ? j.Value.GetRawText() : "{}";
+                            if (data.IndexOf("\"ok\":true") < 0) ok = false;
                             break;
                         }
                     case "scroll":
                         {
-                            string js = "(function(a){var dy=a.dy||600;window.scrollBy(0,dy);return JSON.stringify({ok:true,y:Math.round(window.scrollY)})})(" + a + ")";
-                            string r = await _content.CoreWebView2.ExecuteScriptAsync(js);
-                            data = JsonSerializer.Deserialize<string>(r) ?? "{}";
+                            int dy = args.TryGetProperty("dy", out var dyEl) && dyEl.ValueKind == JsonValueKind.Number ? dyEl.GetInt32() : 600;
+                            var j = await JsJson("(function(d){window.scrollBy(0,d);return JSON.stringify({ok:true,y:Math.round(window.scrollY)})})(" + dy + ")");
+                            data = j != null ? j.Value.GetRawText() : "{}";
+                            break;
+                        }
+                    case "wait_for":
+                        {
+                            string sel = args.TryGetProperty("selector", out var sEl) ? (sEl.GetString() ?? "") : "";
+                            string txt = args.TryGetProperty("text", out var tEl) ? (tEl.GetString() ?? "") : "";
+                            int ms = args.TryGetProperty("ms", out var mEl) && mEl.ValueKind == JsonValueKind.Number ? Math.Min(mEl.GetInt32(), 15000) : 8000;
+                            bool found = false;
+                            var sw = System.Diagnostics.Stopwatch.StartNew();
+                            while (sw.ElapsedMilliseconds < ms)
+                            {
+                                string js = "(function(a){if(a.selector){try{if(document.querySelector(a.selector))return '1'}catch(e){}}if(a.text){var t=a.text.toLowerCase();var b=document.body?document.body.innerText.toLowerCase():'';if(b.indexOf(t)>=0)return '1'}return '0'})(" + args.GetRawText() + ")";
+                                string r = await _content.CoreWebView2.ExecuteScriptAsync(js);
+                                if (r != null && r.Contains("1")) { found = true; break; }
+                                await Task.Delay(400);
+                            }
+                            data = "{\"found\":" + (found ? "true" : "false") + ",\"ms\":" + sw.ElapsedMilliseconds + "}";
+                            if (!found) ok = false;
+                            break;
+                        }
+                    case "screenshot":
+                        {
+                            using (var ms = new MemoryStream())
+                            {
+                                await _content.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, ms);
+                                data = "{\"ok\":true,\"image\":\"data:image/png;base64," + Convert.ToBase64String(ms.ToArray()) + "\"}";
+                            }
                             break;
                         }
                     case "navigate":
                         {
-                            string u = "";
-                            using (var d = JsonDocument.Parse(a)) { if (d.RootElement.TryGetProperty("url", out var uu)) u = uu.GetString() ?? ""; }
+                            string u = args.TryGetProperty("url", out var uu) ? (uu.GetString() ?? "") : "";
                             if (u.Length == 0) { ok = false; data = "{\"ok\":false,\"err\":\"url missing\"}"; break; }
                             if (!u.StartsWith("http")) u = "https://" + u;
                             ShowPage(u);
-                            await Task.Delay(1200);
-                            data = "{\"ok\":true,\"url\":" + JsonSerializer.Serialize(u) + "}";
+                            await Task.Delay(1400);
+                            var st = await JsJson("(function(){return JSON.stringify({url:location.href,title:document.title})})()");
+                            data = "{\"ok\":true,\"after\":" + (st != null ? st.Value.GetRawText() : "{}") + "}";
                             break;
                         }
                     case "back":
-                        if (_content.CoreWebView2.CanGoBack) { _content.CoreWebView2.GoBack(); await Task.Delay(800); data = "{\"ok\":true}"; }
+                        if (_content.CoreWebView2.CanGoBack) { _content.CoreWebView2.GoBack(); await Task.Delay(900); data = "{\"ok\":true}"; }
                         else { ok = false; data = "{\"ok\":false,\"err\":\"no back history\"}"; }
                         break;
                     case "forward":
-                        if (_content.CoreWebView2.CanGoForward) { _content.CoreWebView2.GoForward(); await Task.Delay(800); data = "{\"ok\":true}"; }
+                        if (_content.CoreWebView2.CanGoForward) { _content.CoreWebView2.GoForward(); await Task.Delay(900); data = "{\"ok\":true}"; }
                         else { ok = false; data = "{\"ok\":false,\"err\":\"no forward history\"}"; }
                         break;
                     case "reload":
                         _content.CoreWebView2.Reload();
-                        await Task.Delay(1200);
+                        await Task.Delay(1400);
                         data = "{\"ok\":true}";
                         break;
                     default:

@@ -1,7 +1,8 @@
-import { ArrowUp, EllipsisVertical, Mic, Plus, Settings, SquarePlus, Sparkles, Square, X } from 'lucide-react'
+import { ArrowUp, Mic, Plus, Settings, SquarePlus, Sparkles, Square, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 type Msg = { role: 'user' | 'bot'; text: string }
+type TabInfo = { id: number; title: string; url?: string; kind: string }
 const IDEAS = ['Is page ka summary do', 'Google pe modi search karo', 'YouTube kholo aur pehla video chalao', 'Page ka pehla link kholo']
 
 type Host = { postMessage: (m: string) => void; addEventListener?: (t: string, f: (e: MessageEvent) => void) => void; removeEventListener?: (t: string, f: (e: MessageEvent) => void) => void }
@@ -9,38 +10,63 @@ function getHost(): Host | null {
   return (window as unknown as { chrome?: { webview?: Host } }).chrome?.webview || null
 }
 
+const fn = (name: string, description: string, properties: Record<string, unknown> = {}, required: string[] = []) => ({
+  type: 'function',
+  function: { name, description, parameters: { type: 'object', properties, required } },
+})
+
 const TOOLS = [
-  { type: 'function', function: { name: 'read_page', description: 'Read the current page: title, url and visible text', parameters: { type: 'object', properties: {} } } },
-  { type: 'function', function: { name: 'click', description: 'Click a link or button on the page', parameters: { type: 'object', properties: { text: { type: 'string', description: 'Visible text of the link/button' }, selector: { type: 'string', description: 'CSS selector (optional)' } } } } },
-  { type: 'function', function: { name: 'type', description: 'Type text into a page input (search box, form field)', parameters: { type: 'object', properties: { text: { type: 'string' }, selector: { type: 'string' } }, required: ['text'] } } },
-  { type: 'function', function: { name: 'press_enter', description: 'Press Enter on the page', parameters: { type: 'object', properties: {} } } },
-  { type: 'function', function: { name: 'scroll', description: 'Scroll the page', parameters: { type: 'object', properties: { dy: { type: 'number', description: 'Pixels to scroll, negative = up' } } } } },
-  { type: 'function', function: { name: 'navigate', description: 'Open a URL in the current tab', parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] } } },
-  { type: 'function', function: { name: 'back', description: 'Go back in history', parameters: { type: 'object', properties: {} } } },
-  { type: 'function', function: { name: 'forward', description: 'Go forward in history', parameters: { type: 'object', properties: {} } } },
-  { type: 'function', function: { name: 'reload', description: 'Reload the page', parameters: { type: 'object', properties: {} } } },
+  fn('read_page', 'Read the page: title, url, visible text and a numbered list of clickable elements (id, tag, text). Call this first.'),
+  fn('page_state', 'Current url, title and scroll position.'),
+  fn('click', 'Click an element by its element id from read_page (best), or by text.', { id: { type: 'number' }, text: { type: 'string' }, selector: { type: 'string' } }),
+  fn('hover', 'Move the mouse over an element (for menus that open on hover).', { id: { type: 'number' }, text: { type: 'string' } }),
+  fn('type', 'Type into an input or textarea. Use submit:true to press Enter after typing.', { text: { type: 'string' }, id: { type: 'number' }, selector: { type: 'string' }, submit: { type: 'boolean' } }, ['text']),
+  fn('press', 'Press a key on the page: Enter, Escape, Tab.', { key: { type: 'string' } }, ['key']),
+  fn('select_option', 'Choose an option in a dropdown (select element).', { id: { type: 'number' }, value: { type: 'string' } }, ['value']),
+  fn('scroll', 'Scroll the page. Negative dy scrolls up.', { dy: { type: 'number' } }),
+  fn('wait_for', 'Wait until text or a selector appears on the page (max 15s).', { text: { type: 'string' }, selector: { type: 'string' }, ms: { type: 'number' } }),
+  fn('screenshot', 'Take a screenshot of the page (only useful with a vision model).'),
+  fn('navigate', 'Open a URL in the current tab.', { url: { type: 'string' } }, ['url']),
+  fn('back', 'Go back in history.'),
+  fn('forward', 'Go forward in history.'),
+  fn('reload', 'Reload the page.'),
+  fn('list_tabs', 'List the open tabs with their ids and urls.'),
+  fn('open_tab', 'Open a URL in a new tab.', { url: { type: 'string' } }, ['url']),
+  fn('switch_tab', 'Switch to a tab by id.', { id: { type: 'number' } }, ['id']),
+  fn('close_tab', 'Close a tab by id.', { id: { type: 'number' } }, ['id']),
+  fn('remember', 'Save a note about this website for future tasks.', { note: { type: 'string' } }, ['note']),
+  fn('save_skill', 'Save the steps you just did as a reusable skill.', { name: { type: 'string' } }, ['name']),
+  fn('list_skills', 'List saved skills.'),
+  fn('get_skill', 'Show the steps of a saved skill.', { name: { type: 'string' } }, ['name']),
 ]
 
-// Workers AI chat models (text generation; tool calling where the model supports it).
-const MODELS: { id: string; label: string }[] = [
-  { id: '@cf/zai-org/glm-4.7-flash', label: 'GLM 4.7 Flash — fast, tool calling (default)' },
-  { id: '@cf/zai-org/glm-5.3', label: 'GLM 5.3 — strongest, tool calling' },
-  { id: '@cf/google/gemma-4-26b-a4b-it', label: 'Gemma 4 26B — efficient, tool calling' },
-  { id: '@cf/qwen/qwen3.8-27b', label: 'Qwen 3.8 27B — vision + tool calling' },
-  { id: '@cf/meta/llama-4-scout-17b-16e-instruct', label: 'Llama 4 Scout 17B — tool calling' },
-  { id: '@cf/meta/llama-3.3-70b-instruct-fp8-fast', label: 'Llama 3.3 70B — tool calling' },
-  { id: '@cf/moonshotai/kimi-k2.6', label: 'Kimi K2.6 — tool calling + vision' },
-  { id: '@cf/deepseek-ai/deepseek-v4.1-flash-1214', label: 'DeepSeek V4.1 Flash — reasoning, 1M context' },
-  { id: '@cf/thinkingmachines/inkling-2-small', label: 'Inkling 2 Small — tool calling, 1M context' },
-  { id: '@cf/ibm-granite/granite-4.0-h-micro', label: 'Granite 4.0 Micro — tool calling' },
-  { id: '@cf/openai/gpt-oss-120b', label: 'GPT-OSS 120B — reasoning / agentic' },
-  { id: '@cf/aisingapore/gemma-sea-lion-v4-27b-it', label: 'Gemma SEA-LION 27B — SEA languages' },
-]
-const CUSTOM_MODEL = '__custom__'
+const VISION_HINTS = ['qwen3.8', 'kimi', 'llama-4-scout', 'gemma-4', 'llama-3.2-11b', 'deepseek-v4']
 
-const SYSTEM = 'You are Crawl AI, the assistant inside the Nova browser. You can act on the open page with the tools you are given (read_page, click, type, press_enter, scroll, navigate, back, forward, reload). Use tools when the user asks you to do something in the browser. After a tool runs, look at the result and continue until the task is done, then answer briefly. Always reply in the same language the user wrote in (Hinglish/Hindi or English).'
+const BASE_PROMPT = `You are Crawl AI, an agent working inside the Nova browser. You act in steps with tools.
+Rules:
+1. Start with read_page. It returns the page text and a numbered list of clickable elements (id, tag, text). Use those ids with click / type / hover / select_option instead of guessing.
+2. After every action look at the result (the reply includes the new title/url). If nothing changed, try another element, scroll, or wait_for.
+3. When a page is loading, call wait_for with text or a selector.
+4. Use screenshot only if the page is visual (canvas, images, maps).
+5. Use remember to store a site note you learned (e.g. "YouTube: after load, the search box is the input element").
+6. Never pay, buy, delete, send or submit on the user's behalf without asking — those clicks show a confirm card to the user.
+7. Work until the task is done, then answer briefly in the same language the user wrote (Hinglish/Hindi or English).`
 
-export function AiPanel({ open, onClose, accent, soft, say }: { open: boolean; onClose: () => void; accent: string; soft: string; say: (m: string) => void }) {
+function loadMem(): Record<string, string[]> {
+  try { return JSON.parse(localStorage.getItem('crawl-memory') || '{}') } catch { return {} }
+}
+function saveMem(m: Record<string, string[]>) {
+  try { localStorage.setItem('crawl-memory', JSON.stringify(m)) } catch { /* ignore */ }
+}
+function loadSkills(): Record<string, string[]> {
+  try { return JSON.parse(localStorage.getItem('crawl-skills') || '{}') } catch { return {} }
+}
+
+export function AiPanel({ open, onClose, accent, soft, say, tabs, active, addr, onOpenTab, onSwitchTab, onCloseTab }: {
+  open: boolean; onClose: () => void; accent: string; soft: string; say: (m: string) => void
+  tabs?: TabInfo[]; active?: number; addr?: string
+  onOpenTab?: (url: string) => void; onSwitchTab?: (id: number) => void; onCloseTab?: (id: number) => void
+}) {
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -53,11 +79,15 @@ export function AiPanel({ open, onClose, accent, soft, say }: { open: boolean; o
   const [customModel, setCustomModel] = useState('')
   const [hasKey, setHasKey] = useState(false)
   const [testMsg, setTestMsg] = useState('')
+  const [confirmReq, setConfirmReq] = useState<{ name: string; args: Record<string, unknown>; label: string } | null>(null)
+  const confirmResolve = useRef<((ok: boolean) => void) | null>(null)
   const end = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const pending = useRef<Map<string, (v: unknown) => void>>(new Map())
   const stopRef = useRef(false)
   const seq = useRef(0)
+  const pendingImage = useRef<string>('')
+  const actionLog = useRef<string[]>([])
 
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [msgs, busy, status])
   useEffect(() => { if (open) setTimeout(() => input.current?.focus(), 350) }, [open])
@@ -66,7 +96,6 @@ export function AiPanel({ open, onClose, accent, soft, say }: { open: boolean; o
     if (el) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 140) + 'px' }
   }, [text])
 
-  // host messages: aiAnswer / aiToolResult / aiConfig
   useEffect(() => {
     const host = getHost()
     if (!host || !host.addEventListener) return
@@ -112,13 +141,78 @@ export function AiPanel({ open, onClose, accent, soft, say }: { open: boolean; o
     })
   }
 
+  function askConfirm(name: string, args: Record<string, unknown>, label: string): Promise<boolean> {
+    return new Promise((resolve) => {
+      confirmResolve.current = resolve
+      setConfirmReq({ name, args, label })
+    })
+  }
+  function answerConfirm(ok: boolean) {
+    const r = confirmResolve.current
+    confirmResolve.current = null
+    setConfirmReq(null)
+    if (r) r(ok)
+  }
+
+  function designTool(name: string, args: Record<string, unknown>): string | null {
+    const list = tabs || []
+    if (name === 'list_tabs') return JSON.stringify(list.map((t) => ({ id: t.id, title: t.title, url: t.url || '', active: t.id === active })))
+    if (name === 'open_tab') { const u = String(args.url || ''); if (!u) return JSON.stringify({ ok: false, err: 'url missing' }); onOpenTab?.(u); return JSON.stringify({ ok: true, url: u }) }
+    if (name === 'switch_tab') { const id = Number(args.id); if (!list.some((t) => t.id === id)) return JSON.stringify({ ok: false, err: 'no such tab' }); onSwitchTab?.(id); return JSON.stringify({ ok: true, id }) }
+    if (name === 'close_tab') { const id = Number(args.id); onCloseTab?.(id); return JSON.stringify({ ok: true, id }) }
+    if (name === 'remember') {
+      const note = String(args.note || '').trim()
+      if (!note) return JSON.stringify({ ok: false, err: 'note missing' })
+      let site = ''
+      try { site = new URL(addr || '').hostname } catch { site = '' }
+      const mem = loadMem()
+      mem[site] = [...(mem[site] || []).slice(-8), note]
+      saveMem(mem)
+      return JSON.stringify({ ok: true, site, note })
+    }
+    if (name === 'save_skill') {
+      const nm = String(args.name || '').trim()
+      if (!nm) return JSON.stringify({ ok: false, err: 'name missing' })
+      const sk = loadSkills()
+      sk[nm] = actionLog.current.slice(-25)
+      try { localStorage.setItem('crawl-skills', JSON.stringify(sk)) } catch { /* ignore */ }
+      return JSON.stringify({ ok: true, name: nm, steps: sk[nm].length })
+    }
+    if (name === 'list_skills') return JSON.stringify(Object.keys(loadSkills()))
+    if (name === 'get_skill') {
+      const sk = loadSkills()
+      const nm = String(args.name || '')
+      return sk[nm] ? JSON.stringify({ ok: true, steps: sk[nm] }) : JSON.stringify({ ok: false, err: 'skill not found' })
+    }
+    return null
+  }
+
   async function runTool(name: string, args: Record<string, unknown>): Promise<string> {
+    const local = designTool(name, args)
+    if (local !== null) return local
     if (!access) return JSON.stringify({ ok: false, err: 'page access is off' })
     setStatus(`Chal raha hoon: ${name}`)
     const r = await call({ type: 'aiTool', name, args })
     setStatus('')
     if (!r.ok) return JSON.stringify({ ok: false, err: r.err || 'tool failed' })
-    return r.data || '{"ok":true}'
+    const out = r.data || '{"ok":true}'
+    // risky action: host asked for a confirm card before doing it
+    try {
+      const parsed = JSON.parse(out) as { needsConfirm?: boolean; label?: string; image?: string }
+      if (parsed.needsConfirm) {
+        const allowed = await askConfirm(name, args, parsed.label || name)
+        if (!allowed) return JSON.stringify({ ok: false, err: 'user ne cancel kiya' })
+        setStatus(`Chal raha hoon: ${name}`)
+        const r2 = await call({ type: 'aiTool', name, args: { ...args, force: true } })
+        setStatus('')
+        return r2.ok ? (r2.data || '{"ok":true}') : JSON.stringify({ ok: false, err: r2.err || 'tool failed' })
+      }
+      if (name === 'screenshot' && parsed.image) {
+        pendingImage.current = parsed.image
+        return JSON.stringify({ ok: true, note: 'screenshot attached as an image' })
+      }
+    } catch { /* plain text result */ }
+    return out
   }
 
   async function send(t: string) {
@@ -129,9 +223,15 @@ export function AiPanel({ open, onClose, accent, soft, say }: { open: boolean; o
     setBusy(true)
     setStatus('Soch raha hoon…')
     setMsgs((m) => [...m, { role: 'user', text: q }])
-    const convo: Record<string, unknown>[] = [{ role: 'system', content: SYSTEM }]
+    actionLog.current = []
+    let site = ''
+    try { site = new URL(addr || '').hostname } catch { site = '' }
+    const notes = site ? (loadMem()[site] || []) : []
+    const sys = BASE_PROMPT + (notes.length ? `\n\nSite notes for ${site}:\n- ` + notes.join('\n- ') : '')
+    const convo: Record<string, unknown>[] = [{ role: 'system', content: sys }]
     for (const m of msgs.slice(-12)) convo.push({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text })
     convo.push({ role: 'user', content: q })
+    const vision = VISION_HINTS.some((v) => model.toLowerCase().includes(v))
     try {
       const MAX_STEPS = 24
       const sigCount: Record<string, number> = {}
@@ -151,12 +251,19 @@ export function AiPanel({ open, onClose, accent, soft, say }: { open: boolean; o
             const sig = tc.function.name + '|' + JSON.stringify(args)
             if (sig === lastSig) repeat += 1; else { repeat = 0; lastSig = sig }
             sigCount[sig] = (sigCount[sig] || 0) + 1
+            actionLog.current.push(tc.function.name + ' ' + JSON.stringify(args))
             const out = await runTool(tc.function.name, args)
             convo.push({ role: 'tool', tool_call_id: tc.id, content: out })
-            // Same action over and over: tell the model, don't let it spin forever.
-            if (repeat >= 2) {
-              convo.push({ role: 'user', content: 'Note: wahi action dobara-dobara ho raha hai aur result same hai. Kuch alag karo ya jo mila usi se jawab do.' })
+            if (pendingImage.current) {
+              const img = pendingImage.current
+              pendingImage.current = ''
+              if (vision) {
+                convo.push({ role: 'user', content: [{ type: 'text', text: 'Screenshot of the page:' }, { type: 'image_url', image_url: { url: img } }] })
+              } else {
+                convo.push({ role: 'user', content: 'Note: is model me vision nahi hai, screenshot nahi dekh sakta. read_page se kaam karo.' })
+              }
             }
+            if (repeat >= 2) convo.push({ role: 'user', content: 'Note: wahi action dobara-dobara ho raha hai aur result same hai. Kuch alag karo ya jo mila usi se jawab do.' })
             if (sigCount[sig] >= 5) {
               setMsgs((m) => [...m, { role: 'bot', text: 'Ek hi action baar-baar ho raha tha, isliye rok diya. Jo ab tak mila, uske hisaab se batata hoon.' }])
               step = MAX_STEPS
@@ -168,11 +275,10 @@ export function AiPanel({ open, onClose, accent, soft, say }: { open: boolean; o
         setMsgs((m) => [...m, { role: 'bot', text: res.content || '(khali jawab)' }])
         return
       }
-      // Steps khatam: tools ke bina ek aakhri baar poochho taaki summary mil jaye.
       setStatus('Summary likh raha hoon…')
       const fin = await call({ type: 'aiAsk', messages: [...convo, { role: 'user', content: 'Steps ki limit khatam ho gayi. Ab tak jo kiya aur jo mila, uske hisaab se short summary do aur batao kya bacha hai.' }], tools: [] })
-      const text = fin.ok && fin.content ? fin.content : 'Bahut steps ho gaye, isliye ruk gaya. Jo ab tak mila, wahi upar dikh raha hai.'
-      setMsgs((m) => [...m, { role: 'bot', text: text }])
+      const outText = fin.ok && fin.content ? fin.content : 'Bahut steps ho gaye, isliye ruk gaya. Jo ab tak mila, wahi upar dikh raha hai.'
+      setMsgs((m) => [...m, { role: 'bot', text: outText }])
     } finally {
       setBusy(false)
       setStatus('')
@@ -209,26 +315,12 @@ export function AiPanel({ open, onClose, accent, soft, say }: { open: boolean; o
             <p className="mb-2 font-medium">Cloudflare Workers AI</p>
             <input value={account} onChange={(e) => setAccount(e.target.value)} placeholder="Account ID" aria-label="Cloudflare account ID" className="mb-2 h-9 w-full rounded-lg bg-white px-2.5 text-[13px] outline-none select-text" />
             <input value={token} onChange={(e) => setToken(e.target.value)} type="password" placeholder={hasKey ? 'API token set (naya daalne ke liye type karo)' : 'API token'} aria-label="Cloudflare API token" className="mb-2 h-9 w-full rounded-lg bg-white px-2.5 text-[13px] outline-none select-text" />
-            <select
-              value={MODELS.some((m) => m.id === model) ? model : CUSTOM_MODEL}
-              onChange={(e) => {
-                const v = e.target.value
-                if (v === CUSTOM_MODEL) { setCustomModel(model || '') } else { setModel(v); setCustomModel('') }
-              }}
-              aria-label="Model"
-              className="mb-2 h-9 w-full rounded-lg bg-white px-2 text-[13px] outline-none"
-            >
+            <select value={MODELS.some((m) => m.id === model) ? model : CUSTOM_MODEL} onChange={(e) => { const v = e.target.value; if (v === CUSTOM_MODEL) setCustomModel(model || ''); else { setModel(v); setCustomModel('') } }} aria-label="Model" className="mb-2 h-9 w-full rounded-lg bg-white px-2 text-[13px] outline-none">
               {MODELS.map((m) => (<option key={m.id} value={m.id}>{m.label}</option>))}
               <option value={CUSTOM_MODEL}>Other — apna model ID likho</option>
             </select>
             {(customModel !== '' || !MODELS.some((m) => m.id === model)) && (
-              <input
-                value={customModel || model}
-                onChange={(e) => { setCustomModel(e.target.value); setModel(e.target.value.trim()) }}
-                placeholder="@cf/author/model-id"
-                aria-label="Custom model id"
-                className="mb-2 h-9 w-full rounded-lg bg-white px-2.5 text-[13px] outline-none select-text"
-              />
+              <input value={customModel || model} onChange={(e) => { setCustomModel(e.target.value); setModel(e.target.value.trim()) }} placeholder="@cf/author/model-id" aria-label="Custom model id" className="mb-2 h-9 w-full rounded-lg bg-white px-2.5 text-[13px] outline-none select-text" />
             )}
             <div className="flex items-center justify-between">
               <span className={hasKey ? 'text-emerald-600' : 'text-amber-600'}>{hasKey ? 'Key saved' : 'Key nahi hai'}</span>
@@ -274,6 +366,17 @@ export function AiPanel({ open, onClose, accent, soft, say }: { open: boolean; o
           <div ref={end} />
         </div>
 
+        {confirmReq && (
+          <div className="mx-3 mb-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-[14px] text-amber-900">
+            <p className="font-medium">Crawl AI ye karna chahta hai:</p>
+            <p className="mt-1 break-words">{confirmReq.name} — {confirmReq.label}</p>
+            <div className="mt-2 flex gap-2">
+              <button type="button" onClick={() => answerConfirm(true)} className="h-9 flex-1 rounded-lg bg-amber-600 font-medium text-white">Allow</button>
+              <button type="button" onClick={() => answerConfirm(false)} className="h-9 flex-1 rounded-lg bg-white text-amber-900">Cancel</button>
+            </div>
+          </div>
+        )}
+
         <form onSubmit={(e) => { e.preventDefault(); send(text) }} className="m-3 rounded-2xl bg-gray-100 p-3 transition-shadow focus-within:shadow-[0_0_0_2px_var(--ring)]" style={{ ['--ring' as string]: accent + '66' }}>
           <textarea ref={input} value={text} rows={1} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(text) } }} placeholder="Kuch bhi pucho ya bolo…" aria-label="Ask anything" className="block max-h-36 w-full resize-none bg-transparent px-1 text-[17px] outline-none select-text placeholder:text-gray-500" />
           <div className="mt-2 flex items-center justify-between">
@@ -292,3 +395,20 @@ export function AiPanel({ open, onClose, accent, soft, say }: { open: boolean; o
     </div>
   )
 }
+
+// Workers AI chat models (text generation; tool calling where the model supports it).
+const MODELS: { id: string; label: string }[] = [
+  { id: '@cf/zai-org/glm-4.7-flash', label: 'GLM 4.7 Flash — fast, tool calling (default)' },
+  { id: '@cf/zai-org/glm-5.3', label: 'GLM 5.3 — strongest, tool calling' },
+  { id: '@cf/google/gemma-4-26b-a4b-it', label: 'Gemma 4 26B — efficient, tool calling' },
+  { id: '@cf/qwen/qwen3.8-27b', label: 'Qwen 3.8 27B — vision + tool calling' },
+  { id: '@cf/meta/llama-4-scout-17b-16e-instruct', label: 'Llama 4 Scout 17B — tool calling' },
+  { id: '@cf/meta/llama-3.3-70b-instruct-fp8-fast', label: 'Llama 3.3 70B — tool calling' },
+  { id: '@cf/moonshotai/kimi-k2.6', label: 'Kimi K2.6 — tool calling + vision' },
+  { id: '@cf/deepseek-ai/deepseek-v4.1-flash-1214', label: 'DeepSeek V4.1 Flash — reasoning, 1M context' },
+  { id: '@cf/thinkingmachines/inkling-2-small', label: 'Inkling 2 Small — tool calling, 1M context' },
+  { id: '@cf/ibm-granite/granite-4.0-h-micro', label: 'Granite 4.0 Micro — tool calling' },
+  { id: '@cf/openai/gpt-oss-120b', label: 'GPT-OSS 120B — reasoning / agentic' },
+  { id: '@cf/aisingapore/gemma-sea-lion-v4-27b-it', label: 'Gemma SEA-LION 27B — SEA languages' },
+]
+const CUSTOM_MODEL = '__custom__'

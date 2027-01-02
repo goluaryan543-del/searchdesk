@@ -348,6 +348,15 @@ function Home() {
     setActive(id)
     setRes(null)
   }
+  function openTabUrl(url: string) {
+    const id = nextId.current++
+    let u = url.trim()
+    if (!u) return
+    if (!/^https?:\/\//i.test(u)) u = 'https://' + u
+    setTabs((t) => [...t, { id, title: u.replace(/^https?:\/\//, '').slice(0, 22), kind: 'page', url: u }])
+    setActive(id)
+    hostPost({ type: 'navigate', url: u })
+  }
   function closeTab(id: number) {
     setTabs((t) => {
       if (t.length === 1) return t
@@ -1040,7 +1049,7 @@ function Home() {
         )}
       </div>
 
-      <AiPanel open={panel === 'ai'} onClose={() => setPanel('none')} accent={T.accent} soft={T.accentSoft} say={say} />
+      <AiPanel open={panel === 'ai'} onClose={() => setPanel('none')} accent={T.accent} soft={T.accentSoft} say={say} tabs={tabs} active={active} addr={addr} onOpenTab={openTabUrl} onSwitchTab={(id) => setActive(id)} onCloseTab={closeTab} />
 
       {panel === 'setup' && (
         <aside ref={easyRef} data-nv-overlay="setup" aria-label="Easy setup" className="anim-right absolute top-0 right-0 bottom-0 z-20 overflow-y-auto rounded-l-2xl bg-white px-[35px] pt-[38px] pb-6 shadow-[-4px_0_24px_rgba(0,0,0,0.12)]" style={{ width: easyW, maxWidth: '100%' }}>
