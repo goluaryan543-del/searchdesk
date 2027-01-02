@@ -18,7 +18,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.6.0";
+        public const string Version = "1.6.1";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -531,6 +531,11 @@ namespace Nova
         // The page never moves or resizes; the overlay is drawn over the frozen picture.
         private async void SetOverlay(bool on)
         {
+            // Pehle se frozen hai aur phir 'on' aaya (design ka sync dobara bhejta hai, ya
+            // doosra popup khulta hai): kuch mat badlo — warna page webview ek pal ke liye
+            // wapas dikh kar "hilta" hai.
+            if (on && _overlayOn && _shotPainted) return;
+            if (!on && !_overlayOn && !_shotPainted) return;
             _overlayOn = on;
             int gen = ++_shotGen;
             try
