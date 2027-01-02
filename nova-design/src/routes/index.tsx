@@ -48,7 +48,7 @@ import { AiPanel } from '../components/ai-panel'
 import { AiBox } from '../components/ai-box'
 import { CSE_ID, GoogleResults } from '../components/google-cse'
 import { searchWeb, type Result } from '../server/search'
-import { ExtensionsMenu, MediaDownloader, SnapshotTool, type Ext } from '../components/browser-tools'
+import { MediaDownloader, SnapshotTool, VpnMenu, type Ext } from '../components/browser-tools'
 import { siDiscord, siFacebook, siGmail, siGooglecalendar, siGooglegemini, siGoogletranslate, siInstagram, siMessenger, siReddit, siTelegram, siWhatsapp, siX, siYoutube, siYoutubemusic } from 'simple-icons'
 
 const WALLPAPER = 'https://assets-2-prod.whop.com/public/uploads/2027-01-01/9ebdbc0e-6f08-4738-9a5d-d98240fcd524/image.png'
@@ -297,6 +297,11 @@ function Home() {
   const [snapOpen, setSnapOpen] = useState(false)
   const [mediaOpen, setMediaOpen] = useState(false)
   const [extOpen, setExtOpen] = useState(false)
+  const [vpnOpen, setVpnOpen] = useState(false)
+  const [vpnOn, setVpnOn] = useState(false)
+  const [vpnPlace, setVpnPlace] = useState(-1)
+  const [vpnPlaces, setVpnPlaces] = useState<{ name: string }[]>([])
+  const vpnBtn = useRef<HTMLButtonElement>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [exts, setExts] = useState<Ext[]>([])
   const tablistRef = useRef<HTMLDivElement>(null)
@@ -653,6 +658,7 @@ function Home() {
   useEffect(() => {
     hostPost({ type: 'getWallpaper' })
     hostPost({ type: 'getSettings' })
+    hostPost({ type: 'getVpn' })
     try {
       const sd = localStorage.getItem('dl-show-done')
       if (sd === '0') setDlShowDone(false)
@@ -702,7 +708,7 @@ function Home() {
   }, [openApp, setupOpen, sideW, panelKey, railVisible])
 
   // Re-check overlays whenever one opens, closes, moves or resizes.
-  const overlayKey = [panel, setupOpen, openApp, railVisible, menuOpen, extOpen, mediaOpen, dlOpen, snapOpen, sideW, easyW, dlPos.left, dlPos.top, dlPos.width, addrMenu ? 'am' : '', zoomOpen ? 'zo' : ''].join('|')
+  const overlayKey = [panel, setupOpen, openApp, railVisible, menuOpen, extOpen, vpnOpen, mediaOpen, dlOpen, snapOpen, sideW, easyW, dlPos.left, dlPos.top, dlPos.width, addrMenu ? 'am' : '', zoomOpen ? 'zo' : ''].join('|')
   useEffect(() => {
     const r1 = requestAnimationFrame(() => syncRef.current())
     const t1 = setTimeout(() => syncRef.current(), 260)
@@ -735,6 +741,13 @@ function Home() {
       if (typeof d === 'string') { try { d = JSON.parse(d) } catch { return } }
       const m = d as { type?: string; data?: string | null; value?: string; ok?: boolean; id?: string; path?: string; name?: string; canBack?: boolean; canFwd?: boolean; err?: string }
       if (!m) return
+      if (m.type === 'vpn') {
+        const vm = m as unknown as { on?: boolean; place?: number; places?: { name?: string }[] }
+        if (typeof vm.on === 'boolean') setVpnOn(vm.on)
+        if (typeof vm.place === 'number') setVpnPlace(vm.place)
+        if (Array.isArray(vm.places)) setVpnPlaces(vm.places.map((p) => ({ name: p.name || '' })))
+        return
+      }
       if (m.type === 'settings') {
         const sm = m as unknown as { dlDir?: string; askSave?: boolean; autoOpen?: boolean; lucid?: boolean; lucidLevel?: number; forceDark?: boolean; earlyBird?: boolean }
         if (typeof sm.askSave === 'boolean') setDlAskSave(sm.askSave)
@@ -1137,11 +1150,6 @@ function Home() {
           </span>
         </form>
         <div className="hidden items-center gap-1.5 sm:flex">
-          {exts.filter((x) => x.pinned).map((x) => (
-            <button key={x.id} type="button" title={x.name} aria-label={x.name} onClick={() => openExtPopup(x)} className="anim-pop grid size-9 place-items-center overflow-hidden rounded-lg text-sm font-bold text-white transition hover:scale-110 active:scale-90" style={{ background: x.icon ? 'transparent' : x.color }}>
-              {x.icon ? <img src={x.icon} alt="" className="size-7 object-contain" /> : x.letter}
-            </button>
-          ))}
           <ToolBtn label="Snapshot" onClick={() => { setMenuOpen(false); setMediaOpen(false); setExtOpen(false); setSnapOpen(true) }}>
             <Camera className="size-5" />
           </ToolBtn>
@@ -1156,9 +1164,10 @@ function Home() {
           </button>
           <span className="mx-1 grid size-10 place-items-center rounded-xl bg-[#0aa5b8] text-[17px] font-semibold text-white">A</span>
         </div>
-        <button ref={extBtn} type="button" aria-label="Extensions" title="Extensions" aria-expanded={extOpen} onClick={() => { setMediaOpen(false); setMenuOpen(false); setExtOpen((o) => !o) }} className={`ml-1 hidden h-11 items-center gap-2.5 rounded-xl px-3 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-px hover:bg-gray-900 hover:text-white active:scale-95 md:flex ${extOpen ? 'bg-gray-900 text-white' : 'bg-gray-900/[0.08] text-gray-900'}`}>
-          <Box className={`size-5 ${crxBusy ? 'animate-spin' : ''}`} />
-          <span className="h-6 w-1.5 rounded-full" style={{ background: T.accent }} />
+        <button ref={vpnBtn} type="button" aria-label="VPN" title="VPN" aria-expanded={vpnOpen} onClick={() => { setMediaOpen(false); setMenuOpen(false); setVpnOpen((o) => !o) }} className={`ml-1 hidden h-11 items-center gap-2 rounded-xl px-3.5 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-px hover:bg-gray-900 hover:text-white active:scale-95 md:flex ${vpnOpen || vpnOn ? 'bg-gray-900 text-white' : 'bg-gray-900/[0.08] text-gray-900'}`}>
+          <ShieldCheck className="size-5" />
+          <span className="text-[14px] font-medium">VPN</span>
+          <span className="size-2 rounded-full" style={{ background: vpnOn ? '#16a34a' : '#9ca3af' }} />
         </button>
         <button data-keep type="button" aria-pressed={panel === 'ai'} onClick={() => togglePanel('ai')} className={`ml-1 hidden h-11 items-center gap-1.5 rounded-xl px-4 text-base font-medium shadow-[inset_0_0_0_1px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-px hover:bg-gray-900 hover:text-white active:scale-95 md:flex ${panel === 'ai' ? 'bg-gray-900 text-white' : 'bg-gray-900/[0.08] text-gray-900'}`}>
           <Sparkles className="size-[18px]" />
@@ -1915,6 +1924,13 @@ function Home() {
                       </div>
                       <Switch on={blockTrackers} onChange={setBlockTrackers} accent={T.accent} label="Block trackers" />
                     </div>
+                    <div className="flex items-center justify-between gap-5 p-5">
+                      <div>
+                        <h3 className="text-[13px]">VPN</h3>
+                        <p className="mt-1 text-[11.5px] text-[#444746]">{vpnOn ? `On · ${vpnPlaces[vpnPlace]?.name || 'Random location'}` : 'Off — sites can see your real location.'}</p>
+                      </div>
+                      <Switch on={vpnOn} onChange={(v) => { setVpnOn(v); hostPost({ type: 'setVpn', on: v, place: vpnPlace }) }} accent={T.accent} label="VPN" />
+                    </div>
                     <div className="flex items-center justify-between gap-4 p-5">
                       <div>
                         <h3 className="text-[13px]">Browsing data</h3>
@@ -2008,27 +2024,7 @@ function Home() {
 
       {snapOpen && <SnapshotTool onClose={() => setSnapOpen(false)} accent={T.accent} say={say} />}
       <MediaDownloader open={mediaOpen} onClose={() => setMediaOpen(false)} anchor={mediaBtn} accent={T.accent} onSaved={(n) => { say(`Saved ${n}`); setDownloads((d) => [{ id: Date.now(), name: n, state: 'done', received: 0, total: 0, time: Date.now() }, ...d]) }} />
-      <ExtensionsMenu open={extOpen} onClose={() => setExtOpen(false)} anchor={extBtn} exts={exts} setExts={setExts} accent={T.accent} say={say} onInstall={installExtension} busy={crxBusy} pct={crxPct} msg={crxMsg} storeId={(/([a-p]{32})/.exec(addr) || [])[1] || ''} />
-
-      {extCard && (
-        <div role="dialog" aria-label={`${extCard.name} details`} className="anim-pop fixed top-[108px] right-4 z-[85] w-[340px] rounded-2xl border border-black/10 bg-white p-4 shadow-[0_16px_50px_rgba(0,0,0,0.28)]">
-          <div className="flex items-start gap-3">
-            {extCard.icon ? <img src={extCard.icon} alt="" className="size-12 shrink-0 rounded-xl object-contain" /> : <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-gray-100 text-lg font-bold">{extCard.name.slice(0, 1).toUpperCase()}</span>}
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[16px] font-semibold">{extCard.name}</div>
-              <div className="truncate text-[12px] text-gray-500">{extCard.version ? 'v' + extCard.version + ' · ' : ''}{extCard.id}</div>
-            </div>
-            <button type="button" aria-label="Close" onClick={() => setExtCard(null)} className="grid size-8 place-items-center rounded-lg hover:bg-gray-100"><X className="size-4" /></button>
-          </div>
-          {extCard.desc && <p className="mt-3 text-[13px] leading-snug text-gray-700">{extCard.desc}</p>}
-          <p className="mt-2 text-[12px] text-gray-500">Permissions: {(extCard.perms && extCard.perms.length ? extCard.perms : ['(none listed)']).join(', ')}</p>
-          <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-2 text-[12px] leading-snug text-amber-800">WebView2 me Chrome extension ka code nahi chalta (chrome.* APIs nahi hote), isliye iska popup/kaam yahan nahi chalega.</p>
-          <div className="mt-3 flex gap-2">
-            <button type="button" onClick={() => { tryExtPopupPage(extCard); setExtCard(null) }} className="h-9 flex-1 rounded-lg bg-gray-100 text-[13px] font-medium text-gray-800 hover:bg-gray-200">Popup page try karo</button>
-            <button type="button" onClick={() => { setExts((l) => l.filter((e) => e.id !== extCard.id)); say(`${extCard.name} removed`); setExtCard(null) }} className="h-9 rounded-lg px-3 text-[13px] font-medium text-red-600 hover:bg-red-50">Remove</button>
-          </div>
-        </div>
-      )}
+      <VpnMenu open={vpnOpen} onClose={() => setVpnOpen(false)} anchor={vpnBtn} accent={T.accent} on={vpnOn} place={vpnPlace} places={vpnPlaces} onToggle={(v) => { setVpnOn(v); hostPost({ type: 'setVpn', on: v, place: vpnPlace }) }} onPlace={(i) => { setVpnPlace(i); setVpnOn(true); hostPost({ type: 'setVpn', on: true, place: i }) }} />
 
       {addrMenu && (
         <div data-nv-overlay="addrMenu" className="fixed inset-0 z-[95]" onMouseDown={() => setAddrMenu(null)} onContextMenu={(e) => { e.preventDefault(); setAddrMenu(null) }}>

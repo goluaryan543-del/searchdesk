@@ -18,7 +18,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.7.9";
+        public const string Version = "1.8.0";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -626,6 +626,45 @@ namespace Nova
                             }
                             catch { }
                             break;
+                        case "getVpn":
+                            {
+                                LoadSettings();
+                                PostChrome(new { type = "vpn", on = _settings.VpnOn, place = _settings.VpnPlace, places = GeoPlaces.Select(p => new { name = p.City }).ToList() });
+                            }
+                            break;
+                        case "setVpn":
+                            {
+                                bool von = root.TryGetProperty("on", out var vonEl) && vonEl.ValueKind == JsonValueKind.True;
+                                int vi = root.TryGetProperty("place", out var viEl) && viEl.ValueKind == JsonValueKind.Number ? viEl.GetInt32() : -2;
+                                LoadSettings();
+                                _settings.VpnOn = von;
+                                if (vi >= -1 && vi < GeoPlaces.Length) _settings.VpnPlace = vi;
+                                SaveSettings();
+                                if (von)
+                                {
+                                    int idx = _settings.VpnPlace;
+                                    if (idx < 0 || idx >= GeoPlaces.Length)
+                                    {
+                                        idx = new Random(Guid.NewGuid().GetHashCode()).Next(GeoPlaces.Length);
+                                        _settings.VpnPlace = idx;
+                                        SaveSettings();
+                                    }
+                                    var pl = GeoPlaces[idx];
+                                    _geoLat = pl.Lat;
+                                    _geoLng = pl.Lng;
+                                    _geoTz = pl.Tz;
+                                    _geoPicked = true;
+                                    ApplyAdBlock();
+                                    ApplyGeoOverride();
+                                }
+                                else
+                                {
+                                    _geoPicked = false;
+                                    ApplyAdBlock();
+                                }
+                                PostChrome(new { type = "vpn", on = _settings.VpnOn, place = _settings.VpnPlace, places = GeoPlaces.Select(p => new { name = p.City }).ToList() });
+                            }
+                            break;
                         case "getSettings":
                             {
                                 LoadSettings();
@@ -962,6 +1001,8 @@ namespace Nova
             public int LucidLevel { get; set; } = 5;
             public bool ForceDark { get; set; }
             public bool EarlyBird { get; set; }
+            public bool VpnOn { get; set; }
+            public int VpnPlace { get; set; } = -1;
         }
 
         private NvSettings _settings = new NvSettings();

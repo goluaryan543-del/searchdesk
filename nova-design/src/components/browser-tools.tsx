@@ -667,3 +667,47 @@ export function SnapshotTool({ onClose, accent, say }: { onClose: () => void; ac
   )
 }
 
+
+/* ---------- VPN ---------- */
+export function VpnMenu({ open, onClose, anchor, accent, on, place, places, onToggle, onPlace }: {
+  open: boolean
+  onClose: () => void
+  anchor: React.RefObject<HTMLElement | null>
+  accent: string
+  on: boolean
+  place: number
+  places: { name: string }[]
+  onToggle: (v: boolean) => void
+  onPlace: (i: number) => void
+}) {
+  return (
+    <Popover open={open} onClose={onClose} anchor={anchor} width={340} label="VPN">
+      <div className="flex items-center justify-between">
+        <h2 className="text-xl font-semibold">VPN</h2>
+        <button type="button" aria-label="Close" onClick={onClose} className="grid size-8 place-items-center rounded-lg hover:bg-gray-100"><X className="size-5" /></button>
+      </div>
+      <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-gray-50 px-4 py-3.5">
+        <div className="min-w-0">
+          <div className="text-[15px] font-medium">{on ? 'VPN is on' : 'VPN is off'}</div>
+          <div className="truncate text-[13px] text-gray-500">{on ? `Location: ${places[place]?.name || 'Random'}` : 'Turn it on to hide your real location'}</div>
+        </div>
+        <button type="button" role="switch" aria-checked={on} aria-label="VPN" onClick={() => onToggle(!on)} className="relative h-7 w-12 shrink-0 rounded-full transition-colors duration-200" style={{ background: on ? accent : '#d1d5db' }}>
+          <span className="absolute top-1 left-1 size-5 rounded-full bg-white shadow transition-transform duration-200" style={{ transform: on ? 'translateX(20px)' : undefined }} />
+        </button>
+      </div>
+      <div className="mt-3">
+        <div className="mb-1.5 text-[13px] font-medium text-gray-600">Location</div>
+        <div className="max-h-[236px] overflow-y-auto">
+          {places.length === 0 && <p className="px-3 py-2 text-[13px] text-gray-500">Loading locations…</p>}
+          {places.map((pl, i) => (
+            <button key={pl.name + i} type="button" onClick={() => onPlace(i)} className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-[14px] transition hover:bg-gray-100 ${place === i ? 'bg-gray-100 font-medium' : ''}`}>
+              <span className="truncate">{pl.name}</span>
+              {place === i && <Check className="size-4 shrink-0" />}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="mt-3 text-[12px] leading-snug text-gray-500">When VPN is on, sites see the location of the chosen country instead of yours.</p>
+    </Popover>
+  )
+}
