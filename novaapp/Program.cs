@@ -611,6 +611,7 @@ namespace Nova
                                     err = "The store returned an empty file";
                                 }
                             }
+                            }
                         }
                         catch (Exception hex)
                         {
