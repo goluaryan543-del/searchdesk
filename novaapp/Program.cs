@@ -18,7 +18,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.6.3";
+        public const string Version = "1.6.4";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -1417,15 +1417,66 @@ namespace Nova
             "*mc.yandex.ru*", "*statcounter.com*", "*histats.com*", "*getclicky.com*", "*cloudflareinsights.com*",
         };
 
-        // Location: asli GPS kabhi nahi jaata — site ko shehar-level (Patna, India) location milta hai.
-        private const double GeoLat = 25.5941;
-        private const double GeoLng = 85.1376;
+        // Location spoof: asli GPS kabhi nahi. Har launch pe kisi DOOSRE desh ka random
+        // shehar chuna jaata hai (India kabhi nahi, kyunki user wahin se chala raha hai).
+        private static readonly (string City, double Lat, double Lng, string Tz)[] GeoPlaces = new[]
+        {
+            ("New York, USA", 40.7128, -74.0060, "America/New_York"),
+            ("London, UK", 51.5074, -0.1278, "Europe/London"),
+            ("Tokyo, Japan", 35.6762, 139.6503, "Asia/Tokyo"),
+            ("Sydney, Australia", -33.8688, 151.2093, "Australia/Sydney"),
+            ("Berlin, Germany", 52.5200, 13.4050, "Europe/Berlin"),
+            ("Paris, France", 48.8566, 2.3522, "Europe/Paris"),
+            ("Toronto, Canada", 43.6532, -79.3832, "America/Toronto"),
+            ("Sao Paulo, Brazil", -23.5505, -46.6333, "America/Sao_Paulo"),
+            ("Moscow, Russia", 55.7558, 37.6173, "Europe/Moscow"),
+            ("Singapore", 1.3521, 103.8198, "Asia/Singapore"),
+            ("Seoul, South Korea", 37.5665, 126.9780, "Asia/Seoul"),
+            ("Mexico City, Mexico", 19.4326, -99.1332, "America/Mexico_City"),
+            ("Cape Town, South Africa", -33.9249, 18.4241, "Africa/Johannesburg"),
+            ("Amsterdam, Netherlands", 52.3676, 4.9041, "Europe/Amsterdam"),
+            ("Madrid, Spain", 40.4168, -3.7038, "Europe/Madrid"),
+            ("Rome, Italy", 41.9028, 12.4964, "Europe/Rome"),
+            ("Istanbul, Turkey", 41.0082, 28.9784, "Europe/Istanbul"),
+            ("Dubai, UAE", 25.2048, 55.2708, "Asia/Dubai"),
+            ("Bangkok, Thailand", 13.7563, 100.5018, "Asia/Bangkok"),
+            ("Jakarta, Indonesia", -6.2088, 106.8456, "Asia/Jakarta"),
+            ("Warsaw, Poland", 52.2297, 21.0122, "Europe/Warsaw"),
+            ("Stockholm, Sweden", 59.3293, 18.0686, "Europe/Stockholm"),
+            ("Buenos Aires, Argentina", -34.6037, -58.3816, "America/Argentina/Buenos_Aires"),
+            ("Auckland, New Zealand", -36.8485, 174.7633, "Pacific/Auckland"),
+            ("Cairo, Egypt", 30.0444, 31.2357, "Africa/Cairo"),
+            ("Lagos, Nigeria", 6.5244, 3.3792, "Africa/Lagos"),
+            ("Santiago, Chile", -33.4489, -70.6693, "America/Santiago"),
+            ("Kuala Lumpur, Malaysia", 3.1390, 101.6869, "Asia/Kuala_Lumpur"),
+            ("Lisbon, Portugal", 38.7223, -9.1393, "Europe/Lisbon"),
+            ("Athens, Greece", 37.9838, 23.7275, "Europe/Athens"),
+        };
 
-        private const string GeoOverrideJs = """
+        private double _geoLat = 40.7128;
+        private double _geoLng = -74.0060;
+        private string _geoTz = "America/New_York";
+        private bool _geoPicked;
+
+        private void PickGeo()
+        {
+            if (_geoPicked) return;
+            _geoPicked = true;
+            try
+            {
+                var p = GeoPlaces[new Random(Guid.NewGuid().GetHashCode()).Next(GeoPlaces.Length)];
+                _geoLat = p.Lat;
+                _geoLng = p.Lng;
+                _geoTz = p.Tz;
+            }
+            catch { }
+        }
+
+        private const string GeoOverrideJsTemplate = """
 (function(){
   if (window.__nvGeo) return 'skip';
   window.__nvGeo = 1;
-  var c = { latitude: 25.5941, longitude: 85.1376, accuracy: 5000, altitude: null, altitudeAccuracy: null, heading: null, speed: null };
+  var c = { latitude: __LAT__, longitude: __LNG__, accuracy: 5000, altitude: null, altitudeAccuracy: null, heading: null, speed: null };
   function pos(){ return { coords: c, timestamp: Date.now() }; }
   try {
     if (navigator.geolocation) {
@@ -1437,6 +1488,14 @@ namespace Nova
   return 'ok';
 })()
 """;
+
+        private string GeoOverrideJs()
+        {
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            return GeoOverrideJsTemplate
+                .Replace("__LAT__", _geoLat.ToString(ci))
+                .Replace("__LNG__", _geoLng.ToString(ci));
+        }
 
         private const string AdCosmeticJs = """
 (function(){
@@ -1657,13 +1716,16 @@ namespace Nova
                 if (_content.CoreWebView2 == null) return;
                 if (_blockTrackers)
                 {
-                    string geo = "{\"latitude\":" + GeoLat.ToString(System.Globalization.CultureInfo.InvariantCulture) +
-                        ",\"longitude\":" + GeoLng.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"accuracy\":5000}";
+                    PickGeo();
+                    var ci = System.Globalization.CultureInfo.InvariantCulture;
+                    string geo = "{\"latitude\":" + _geoLat.ToString(ci) + ",\"longitude\":" + _geoLng.ToString(ci) + ",\"accuracy\":5000}";
                     await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Emulation.setGeolocationOverride", geo);
+                    try { await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Emulation.setTimezoneOverride", "{\"timezoneId\":\"" + _geoTz + "\"}"); } catch { }
                 }
                 else
                 {
                     try { await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Emulation.clearGeolocationOverride", "{}"); } catch { }
+                    try { await _content.CoreWebView2.CallDevToolsProtocolMethodAsync("Emulation.setTimezoneOverride", "{\"timezoneId\":\"\"}"); } catch { }
                 }
             }
             catch { }
@@ -1674,7 +1736,8 @@ namespace Nova
             try
             {
                 if (_content.CoreWebView2 == null || !_blockTrackers) return;
-                await _content.CoreWebView2.ExecuteScriptAsync(GeoOverrideJs);
+                PickGeo();
+                await _content.CoreWebView2.ExecuteScriptAsync(GeoOverrideJs());
             }
             catch { }
         }
