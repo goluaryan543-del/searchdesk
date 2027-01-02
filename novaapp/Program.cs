@@ -17,7 +17,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.2.9";
+        public const string Version = "1.3.0";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -142,7 +142,7 @@ namespace Nova
                     }
                     catch { }
                 };
-                _content.CoreWebView2.NavigationCompleted += (s, e) => { SendUrl(); BrandCrawlSearch(); };
+                _content.CoreWebView2.NavigationCompleted += (s, e) => SendUrl();
                 _content.CoreWebView2.DownloadStarting += (s, e) =>
                 {
                     // A Chrome Web Store install inside the page arrives as a .crx download;
@@ -282,6 +282,11 @@ namespace Nova
                         case "overlay":
                             bool on = root.TryGetProperty("on", out var onEl) && onEl.ValueKind == JsonValueKind.True;
                             SetOverlay(on);
+                            break;
+                        case "crawlSearch":
+                            _ = CrawlSearchAsync(
+                                root.TryGetProperty("id", out var csId) ? (csId.GetString() ?? "") : "",
+                                root.TryGetProperty("q", out var csQ) ? (csQ.GetString() ?? "") : "");
                             break;
                         case "extPopup":
                             string exUrl = root.TryGetProperty("url", out var exEl) ? (exEl.GetString() ?? "") : "";
@@ -1264,6 +1269,52 @@ namespace Nova
   return 'ok';
 })()
 """;
+
+        // Crawl Search: DuckDuckGo se results background me laao, design unhe apne page pe dikhata hai.
+        private async Task CrawlSearchAsync(string id, string q)
+        {
+            var items = new List<object>();
+            string err = "";
+            try
+            {
+                using (var http = new HttpClient())
+                {
+                    http.Timeout = TimeSpan.FromSeconds(20);
+                    http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent",
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+                    http.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "text/html,application/xhtml+xml");
+                    http.DefaultRequestHeaders.TryAddWithoutValidation("Accept-Language", "en-US,en;q=0.9");
+                    string html = await http.GetStringAsync("https://html.duckduckgo.com/html/?q=" + Uri.EscapeDataString(q));
+                    var re = new Regex("<a[^>]*class=\"result__a\"[^>]*href=\"([^\"]+)\"[^>]*>([\\s\\S]*?)</a>[\\s\\S]*?(?:class=\"result__snippet\"[^>]*>([\\s\\S]*?)</a>)?");
+                    foreach (Match m in re.Matches(html))
+                    {
+                        if (items.Count >= 12) break;
+                        string url = DecodeHtml(m.Groups[1].Value);
+                        var u = Regex.Match(url, "[?&]uddg=([^&]+)");
+                        if (u.Success) { try { url = Uri.UnescapeDataString(u.Groups[1].Value); } catch { } }
+                        if (url.StartsWith("//")) url = "https:" + url;
+                        string title = DecodeHtml(Regex.Replace(m.Groups[2].Value, "<[^>]+>", ""));
+                        string snip = DecodeHtml(Regex.Replace(m.Groups[3].Value ?? "", "<[^>]+>", ""));
+                        if (title.Length == 0 || url.Length == 0) continue;
+                        items.Add(new { title, url, snippet = snip });
+                    }
+                }
+                if (items.Count == 0) err = "Koi result nahi mila.";
+            }
+            catch (Exception ex) { err = ex.Message; }
+            try
+            {
+                if (_chrome.CoreWebView2 != null)
+                    _chrome.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "crawlResults", id, q, items, err }));
+            }
+            catch { }
+        }
+
+        private static string DecodeHtml(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            return System.Net.WebUtility.HtmlDecode(s).Trim();
+        }
 
         private async void BrandCrawlSearch()
         {

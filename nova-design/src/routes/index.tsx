@@ -139,7 +139,7 @@ export const Route = createFileRoute('/')({
   component: Home,
 })
 
-type Tab = { id: number; title: string; kind: 'dial' | 'google' | 'settings' | 'page'; url?: string }
+type Tab = { id: number; title: string; kind: 'dial' | 'google' | 'settings' | 'page' | 'results'; url?: string }
 
 // Thin strip kept clear at the left of the page so the sidebar hover zone is reachable.
 const RAIL_STRIP = 12
@@ -298,7 +298,13 @@ function Home() {
     setTimeout(() => setToast(''), 1700)
   }
   const [res, setRes] = useState<{ q: string; items: Result[]; loading: boolean; error?: string } | null>(null)
+  function runCrawlSearch(q: string) {
+    setRes({ q, items: [], loading: true })
+    setTabs((t) => t.map((x) => (x.id === active ? { ...x, title: q.slice(0, 22), kind: 'results', url: `https://duckduckgo.com/?q=${encodeURIComponent(q)}` } : x)))
+    hostPost({ type: 'crawlSearch', q })
+  }
   async function runSearch(q: string) {
+    if (engine === 'crawl' && (window as unknown as { chrome?: { webview?: unknown } }).chrome?.webview) { runCrawlSearch(q); return }
     setRes({ q, items: [], loading: true })
     setTabs((t) => t.map((x) => (x.id === active ? { ...x, title: q.slice(0, 22), kind: 'page', url: `${ENGINES[engine].url}${encodeURIComponent(q)}` } : x)))
     if (CSE_ID && engine === 'google') { setRes({ q, items: [], loading: false }); return }
@@ -323,6 +329,7 @@ function Home() {
     const t = text.trim()
     if (!t) return
     const isUrl = /^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(\/\S*)?$/i.test(t)
+    if (!isUrl && engine === 'crawl') { visit(t); runCrawlSearch(t); return }
     const url = isUrl ? (t.startsWith('http') ? t : `https://${t}`) : `${ENGINES[engine].url}${encodeURIComponent(t)}`
     const host = (window as unknown as { chrome?: { webview?: { postMessage: (m: string) => void } } }).chrome?.webview
     if (host) {
@@ -353,6 +360,7 @@ function Home() {
     })
     setActive(id)
     setRes(null)
+    setQ('')
   }
   function openTabUrl(url: string) {
     const id = nextId.current++
@@ -540,6 +548,11 @@ function Home() {
       const m = d as { type?: string; data?: string | null; value?: string; ok?: boolean; id?: string; path?: string; name?: string; canBack?: boolean; canFwd?: boolean; err?: string }
       if (!m) return
       if (m.type === 'pageShot') { setPageShot(typeof m.data === 'string' ? m.data : null); return }
+      if (m.type === 'crawlResults') {
+        const cr = m as unknown as { q?: string; items?: Result[]; err?: string }
+        setRes({ q: cr.q || '', items: cr.items || [], loading: false, error: cr.err || undefined })
+        return
+      }
       if (m.type === 'pageMenu') {
         const mm = m as unknown as { relX?: number; relY?: number; canBack?: boolean; canFwd?: boolean; url?: string }
         const fr = frameRef.current?.getBoundingClientRect()
@@ -1117,7 +1130,7 @@ function Home() {
               <Smile className="size-5" />
             </button>
           </>
-        ) : res && current?.kind === 'page' ? (
+        ) : res && (current?.kind === 'page' || current?.kind === 'results') ? (
           <div className="mx-auto max-w-3xl px-5 py-8 select-text">
             <form onSubmit={(e) => { e.preventDefault(); go(q || res.q) }} className="mb-6 flex h-12 items-center gap-3 rounded-full border border-gray-300 bg-white px-4">
               <Search className="size-5 text-gray-500" />
