@@ -852,7 +852,7 @@ function Home() {
         <button type="button" aria-label="Menu" onClick={() => say('Menu')} className="grid size-8 shrink-0 place-items-center rounded-full">
           <span className="grid size-6 place-items-center rounded-full text-[13px] font-bold text-white" style={{ background: T.accent }}>O</span>
         </button>
-        <div ref={tablistRef} role="tablist" className="flex min-w-0 flex-1 items-center overflow-x-auto py-1 pr-2 [scrollbar-width:none]">
+        <div ref={tablistRef} role="tablist" className="flex min-w-0 flex-1 items-end gap-1 overflow-x-auto px-1 pt-1.5 pr-2 [scrollbar-width:none]">
           {tabs.map((t, i) => {
             const on = t.id === active
             return (
@@ -909,17 +909,20 @@ function Home() {
                     window.addEventListener('pointermove', move)
                     window.addEventListener('pointerup', up)
                   }}
-                  className={`group relative flex h-[38px] w-full min-w-0 cursor-pointer items-center gap-2 overflow-hidden px-3 text-[15px] transition-colors duration-200 ${on ? 'rounded-lg bg-white shadow-sm' : 'rounded-lg hover:bg-white/35'} ${!on && i > 0 && tabs[i - 1]?.id !== active ? 'before:absolute before:left-0 before:h-5 before:w-px before:bg-black/10' : ''}`}
+                  className={`group relative flex h-[37px] w-full min-w-0 cursor-pointer items-center gap-2 overflow-hidden px-3 text-[15px] transition-all duration-200 ease-out ${on ? 'rounded-t-[13px] bg-white font-medium shadow-[0_-1px_0_rgba(0,0,0,0.04),0_1px_0_rgba(0,0,0,0.04)]' : 'rounded-t-[13px] hover:bg-white/40'} ${!on && i > 0 && tabs[i - 1]?.id !== active ? 'before:absolute before:left-0 before:h-4 before:w-px before:bg-black/15' : ''} ${!on ? 'hover:before:opacity-0' : ''}`}
                 >
                   {tabW >= 96 ? (
                     <>
-                      <TabIcon tab={t} />
+                      <span className="shrink-0 transition-transform duration-200 group-hover:scale-110"><TabIcon tab={t} /></span>
                       <span className="min-w-0 flex-1 truncate">{t.title}</span>
-                      {on && (
-                        <button type="button" aria-label="Close tab" onClick={(e) => { e.stopPropagation(); closeTab(t.id) }} className="grid size-5 shrink-0 place-items-center rounded hover:bg-black/10">
-                          <X className="size-3.5" />
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        aria-label="Close tab"
+                        onClick={(e) => { e.stopPropagation(); closeTab(t.id) }}
+                        className={`grid size-5 shrink-0 place-items-center rounded-full transition-all duration-150 hover:bg-black/10 hover:scale-110 active:scale-90 ${on ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+                      >
+                        <X className="size-3.5" />
+                      </button>
                     </>
                   ) : (
                     <>
@@ -933,8 +936,8 @@ function Home() {
               </div>
             )
           })}
-          <button type="button" aria-label="New tab" title="New tab" onClick={() => newTab()} className="ml-1.5 grid size-8 shrink-0 place-items-center rounded-[10px] bg-gray-900 text-white shadow-[0_2px_6px_rgba(0,0,0,0.25)] transition-all duration-200 hover:-translate-y-px hover:bg-black active:scale-90">
-            <Plus className="size-[18px]" strokeWidth={2.6} />
+          <button type="button" aria-label="New tab" title="New tab" onClick={() => newTab()} className="ml-0.5 mb-0.5 grid size-8 shrink-0 place-items-center self-center rounded-full text-gray-900/80 transition-all duration-200 hover:scale-110 hover:bg-black/10 hover:text-gray-900 active:scale-90">
+            <Plus className="size-[18px]" strokeWidth={2.4} />
           </button>
         </div>
         <div className="h-full w-5 shrink-0" />
