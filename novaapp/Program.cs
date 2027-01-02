@@ -785,11 +785,8 @@ namespace Nova
             {
                 string name = "page-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".pdf";
                 string path = Path.Combine(DownloadsDir(), name);
-                using (var fs = File.Create(path))
-                {
-                    await _content.CoreWebView2.PrintToPdfAsync(fs, null);
-                }
-                PostChrome(new { type = "toast", text = "Saved: " + name });
+                bool done = await _content.CoreWebView2.PrintToPdfAsync(path, null);
+                PostChrome(new { type = "toast", text = done ? "Saved: " + name : "PDF save failed" });
             }
             catch { PostChrome(new { type = "toast", text = "PDF save failed" }); }
         }
