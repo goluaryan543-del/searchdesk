@@ -161,7 +161,6 @@ namespace Nova
                             string did = CrxIdFromUrl(du);
                             if (did.Length == 0) did = CrxIdFromUrl(dfile);
                             if (did.Length == 0) { try { did = CrxIdFromUrl(_content.CoreWebView2.Source ?? ""); } catch { } }
-                            if (did.Length == 0) { try { did = CrxIdFromUrl(e.DownloadOperation != null ? (e.DownloadOperation.OriginalRequestUri ?? "") : ""); } catch { } }
                             PostChrome(new { type = "toast", text = "Extension download shuru…" });
                             _ = DownloadCrxAsync(did, "");
                         }
