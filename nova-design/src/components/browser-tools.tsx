@@ -669,7 +669,7 @@ export function SnapshotTool({ onClose, accent, say }: { onClose: () => void; ac
 
 
 /* ---------- VPN ---------- */
-export function VpnMenu({ open, onClose, anchor, accent, on, place, places, onToggle, onPlace }: {
+export function VpnMenu({ open, onClose, anchor, accent, on, place, places, warp, onToggle, onPlace, onInstall }: {
   open: boolean
   onClose: () => void
   anchor: React.RefObject<HTMLElement | null>
@@ -677,9 +677,13 @@ export function VpnMenu({ open, onClose, anchor, accent, on, place, places, onTo
   on: boolean
   place: number
   places: { name: string }[]
+  warp?: string
   onToggle: (v: boolean) => void
   onPlace: (i: number) => void
+  onInstall?: () => void
 }) {
+  const wstate = warp || 'unknown'
+  const wLabel = wstate === 'connected' ? 'Connected' : wstate === 'connecting' ? 'Connecting…' : wstate === 'disconnected' ? 'Disconnected' : wstate === 'missing' ? 'Not installed' : 'Unknown'
   return (
     <Popover open={open} onClose={onClose} anchor={anchor} width={340} label="VPN">
       <div className="flex items-center justify-between">
@@ -707,6 +711,21 @@ export function VpnMenu({ open, onClose, anchor, accent, on, place, places, onTo
           ))}
         </div>
       </div>
+      <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-gray-50 px-3.5 py-2.5">
+        <div className="min-w-0">
+          <div className="text-[13px] font-medium text-gray-800">Cloudflare WARP</div>
+          <div className={`text-[12px] ${wstate === 'connected' ? 'text-green-600' : wstate === 'missing' ? 'text-red-600' : 'text-gray-500'}`}>{wLabel}</div>
+        </div>
+        {wstate === 'missing' && (
+          <button type="button" onClick={() => onInstall?.()} className="h-8 shrink-0 rounded-full px-3 text-[12px] font-medium text-white" style={{ background: accent }}>Install WARP</button>
+        )}
+        {wstate !== 'missing' && (
+          <span className={`size-2.5 shrink-0 rounded-full ${wstate === 'connected' ? 'bg-green-500' : wstate === 'connecting' ? 'animate-pulse bg-amber-400' : 'bg-gray-300'}`} />
+        )}
+      </div>
+      {wstate === 'missing' && (
+        <p className="mt-2 text-[12px] leading-snug text-gray-500">Cloudflare WARP (1.1.1.1) install karo — uske baad VPN switch asli WARP tunnel on/off karega.</p>
+      )}
       <p className="mt-3 text-[12px] leading-snug text-gray-500">When VPN is on, sites see the location of the chosen country instead of yours.</p>
     </Popover>
   )

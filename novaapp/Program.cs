@@ -18,7 +18,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.8.3";
+        public const string Version = "1.8.4";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -461,6 +461,107 @@ namespace Nova
             catch { }
         }
 
+        // Cloudflare WARP (1.1.1.1) VPN - Windows par warp-cli.exe se connect/disconnect hota hai.
+        private static string FindWarpCli()
+        {
+            try
+            {
+                string[] cands = new[]
+                {
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Cloudflare", "Cloudflare WARP", "warp-cli.exe"),
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Cloudflare", "Cloudflare WARP", "warp-cli.exe"),
+                };
+                foreach (var c in cands) { try { if (File.Exists(c)) return c; } catch { } }
+                string path = Environment.GetEnvironmentVariable("PATH") ?? "";
+                foreach (var dir in path.Split(';'))
+                {
+                    try { string p = Path.Combine(dir.Trim(), "warp-cli.exe"); if (File.Exists(p)) return p; } catch { }
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        private static string RunProc(string exe, string args, int timeoutMs)
+        {
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo(exe, args)
+                {
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                using (var p = System.Diagnostics.Process.Start(psi))
+                {
+                    if (p == null) return "";
+                    string o = p.StandardOutput.ReadToEnd();
+                    string e = p.StandardError.ReadToEnd();
+                    if (!p.WaitForExit(timeoutMs)) { try { p.Kill(); } catch { } }
+                    return ((o ?? "") + "\n" + (e ?? "")).Trim();
+                }
+            }
+            catch (Exception ex) { return "ERR: " + ex.Message; }
+        }
+
+        private string WarpState()
+        {
+            string cli = FindWarpCli();
+            if (cli.Length == 0) return "missing";
+            string o = RunProc(cli, "status", 8000).ToLowerInvariant();
+            if (o.Contains("disconnected")) return "disconnected";
+            if (o.Contains("connecting")) return "connecting";
+            if (o.Contains("connected")) return "connected";
+            return "unknown";
+        }
+
+        private void PostVpn()
+        {
+            LoadSettings();
+            PostChrome(new
+            {
+                type = "vpn",
+                on = _settings.VpnOn,
+                place = _settings.VpnPlace,
+                places = GeoPlaces.Select(p => new { name = p.City }).ToList(),
+                warp = WarpState(),
+            });
+        }
+
+        // WARP ko on/off karo (background me, UI block na ho)
+        private void WarpConnect(bool on)
+        {
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    string cli = FindWarpCli();
+                    if (cli.Length == 0) { PostVpn(); return; }
+                    if (on)
+                    {
+                        string r = RunProc(cli, "--accept-tos connect", 20000);
+                        if (r.IndexOf("registration", StringComparison.OrdinalIgnoreCase) >= 0 || r.IndexOf("not registered", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            RunProc(cli, "--accept-tos registration new", 25000);
+                            RunProc(cli, "--accept-tos connect", 20000);
+                        }
+                        else if (r.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            RunProc(cli, "connect", 20000);
+                        }
+                    }
+                    else
+                    {
+                        RunProc(cli, "--accept-tos disconnect", 15000);
+                    }
+                }
+                catch { }
+                try { System.Threading.Thread.Sleep(900); } catch { }
+                PostVpn();
+            });
+        }
+
         private void PostHistory()
         {
             LoadHistory();
@@ -643,10 +744,10 @@ namespace Nova
                             catch { }
                             break;
                         case "getVpn":
-                            {
-                                LoadSettings();
-                                PostChrome(new { type = "vpn", on = _settings.VpnOn, place = _settings.VpnPlace, places = GeoPlaces.Select(p => new { name = p.City }).ToList() });
-                            }
+                            PostVpn();
+                            break;
+                        case "installWarp":
+                            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://1.1.1.1/") { UseShellExecute = true }); } catch { }
                             break;
                         case "setVpn":
                             {
@@ -678,7 +779,8 @@ namespace Nova
                                     _geoPicked = false;
                                     ApplyAdBlock();
                                 }
-                                PostChrome(new { type = "vpn", on = _settings.VpnOn, place = _settings.VpnPlace, places = GeoPlaces.Select(p => new { name = p.City }).ToList() });
+                                WarpConnect(von);
+                                PostVpn();
                             }
                             break;
                         case "getSettings":

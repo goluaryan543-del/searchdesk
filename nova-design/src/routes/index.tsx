@@ -301,6 +301,7 @@ function Home() {
   const [vpnOn, setVpnOn] = useState(false)
   const [vpnPlace, setVpnPlace] = useState(-1)
   const [vpnPlaces, setVpnPlaces] = useState<{ name: string }[]>([])
+  const [warpState, setWarpState] = useState('unknown')
   const vpnBtn = useRef<HTMLButtonElement>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [exts, setExts] = useState<Ext[]>([])
@@ -742,9 +743,10 @@ function Home() {
       const m = d as { type?: string; data?: string | null; value?: string; ok?: boolean; id?: string; path?: string; name?: string; canBack?: boolean; canFwd?: boolean; err?: string }
       if (!m) return
       if (m.type === 'vpn') {
-        const vm = m as unknown as { on?: boolean; place?: number; places?: { name?: string }[] }
+        const vm = m as unknown as { on?: boolean; place?: number; places?: { name?: string }[]; warp?: string }
         if (typeof vm.on === 'boolean') setVpnOn(vm.on)
         if (typeof vm.place === 'number') setVpnPlace(vm.place)
+        if (typeof vm.warp === 'string') setWarpState(vm.warp)
         if (Array.isArray(vm.places)) setVpnPlaces(vm.places.map((p) => ({ name: p.name || '' })))
         return
       }
@@ -2045,7 +2047,7 @@ function Home() {
 
       {snapOpen && <SnapshotTool onClose={() => setSnapOpen(false)} accent={T.accent} say={say} />}
       <MediaDownloader open={mediaOpen} onClose={() => setMediaOpen(false)} anchor={mediaBtn} accent={T.accent} onSaved={(n) => { say(`Saved ${n}`); setDownloads((d) => [{ id: Date.now(), name: n, state: 'done', received: 0, total: 0, time: Date.now() }, ...d]) }} />
-      <VpnMenu open={vpnOpen} onClose={() => setVpnOpen(false)} anchor={vpnBtn} accent={T.accent} on={vpnOn} place={vpnPlace} places={vpnPlaces} onToggle={(v) => { setVpnOn(v); hostPost({ type: 'setVpn', on: v, place: vpnPlace }) }} onPlace={(i) => { setVpnPlace(i); setVpnOn(true); hostPost({ type: 'setVpn', on: true, place: i }) }} />
+      <VpnMenu open={vpnOpen} onClose={() => setVpnOpen(false)} anchor={vpnBtn} accent={T.accent} on={vpnOn} place={vpnPlace} places={vpnPlaces} warp={warpState} onInstall={() => hostPost({ type: 'installWarp' })} onToggle={(v) => { setVpnOn(v); setWarpState(v ? 'connecting' : 'disconnected'); hostPost({ type: 'setVpn', on: v, place: vpnPlace }) }} onPlace={(i) => { setVpnPlace(i); setVpnOn(true); hostPost({ type: 'setVpn', on: true, place: i }) }} />
 
       {addrMenu && (
         <div data-nv-overlay="addrMenu" className="fixed inset-0 z-[95]" onMouseDown={() => setAddrMenu(null)} onContextMenu={(e) => { e.preventDefault(); setAddrMenu(null) }}>
