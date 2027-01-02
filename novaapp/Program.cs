@@ -17,7 +17,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.2.8";
+        public const string Version = "1.2.9";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -142,7 +142,7 @@ namespace Nova
                     }
                     catch { }
                 };
-                _content.CoreWebView2.NavigationCompleted += (s, e) => SendUrl();
+                _content.CoreWebView2.NavigationCompleted += (s, e) => { SendUrl(); BrandCrawlSearch(); };
                 _content.CoreWebView2.DownloadStarting += (s, e) =>
                 {
                     // A Chrome Web Store install inside the page arrives as a .crx download;
@@ -1225,6 +1225,57 @@ namespace Nova
             {
                 PostChrome(new { type = "aiAnswer", id, ok = false, err = ex.Message });
             }
+        }
+
+        // Crawl Search: DuckDuckGo results ke page se uski branding hata kar apna logo aur naam.
+        private const string CrawlBrandJs = """
+(function(){
+  if (window.__nvCrawlBrand) return 'skip';
+  window.__nvCrawlBrand = 1;
+  var LOGO = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#0ea5e9"/><path d="M5 14c2.2-4.6 4.4-4.6 6.6 0s4.4 4.6 6.6 0" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>');
+  var css = [
+    '[data-testid="logo_homepage_link"]','[data-testid="logo"]','[data-testid="duckduckgo-logo"]','.logo','.logo-wrap','#logo','#logo_homepage','.header__logo','.site-wrapper--header .logo',
+    'a[aria-label*="DuckDuckGo" i]','img[alt*="DuckDuckGo" i]','[class*="logo" i]','[id*="logo" i]',
+    '[data-testid="set-as-default"]','[data-testid="duckbar"] a[href*="duckduckgo.com"]'
+  ].join(',') + '{display:none !important;}';
+  var st = document.createElement('style');
+  st.textContent = css;
+  (document.head || document.documentElement).appendChild(st);
+  function brand(){
+    if (!document.body || document.getElementById('nv-crawl-brand')) return;
+    var d = document.createElement('div');
+    d.id = 'nv-crawl-brand';
+    d.innerHTML = '<img src="' + LOGO + '" width="22" height="22" alt=""><span>Crawl Search</span>';
+    d.style.cssText = 'position:fixed;left:14px;top:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border-radius:10px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.14);font:600 17px/1 "Segoe UI",system-ui,sans-serif;color:#0f172a;pointer-events:none';
+    document.body.appendChild(d);
+  }
+  function scrub(){
+    try { document.title = document.title.replace(/DuckDuckGo/gi, 'Crawl Search'); } catch(e){}
+    try {
+      var l = document.querySelector('link[rel~="icon"]');
+      if (l && l.href.indexOf('data:image') !== 0) { l.href = LOGO; }
+    } catch(e){}
+    brand();
+  }
+  scrub();
+  // DuckDuckGo ka page baad me bhi render hota hai: har change pe dobara hatao
+  try { new MutationObserver(scrub).observe(document.documentElement, { childList: true, subtree: true }); } catch(e){}
+  setInterval(scrub, 1500);
+  return 'ok';
+})()
+""";
+
+        private async void BrandCrawlSearch()
+        {
+            try
+            {
+                if (_content.CoreWebView2 == null) return;
+                string u = _content.CoreWebView2.Source ?? "";
+                if (u.IndexOf("duckduckgo.com", StringComparison.OrdinalIgnoreCase) < 0
+                    && u.IndexOf("duck.ai", StringComparison.OrdinalIgnoreCase) < 0) return;
+                await _content.CoreWebView2.ExecuteScriptAsync(CrawlBrandJs);
+            }
+            catch { }
         }
 
         // Page tools the AI can call: the page lives in this webview, so only the host can act.
