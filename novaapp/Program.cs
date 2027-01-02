@@ -18,7 +18,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.3.9";
+        public const string Version = "1.4.0";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -69,6 +69,40 @@ namespace Nova
         private string _aiAccount = "";
         private string _aiToken = "";
         private string _aiModel = "@cf/zai-org/glm-4.7-flash";
+
+        // Chrome/Opera jaisa taskbar behaviour: taskbar icon pe click karne se window
+        // minimize hoti hai (agar active hai) aur dobara click karne se wapas khulti hai.
+        // Borderless form me WS_MINIMIZEBOX na hone se Windows ye nahi karta — isliye add karte hain.
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var cp = base.CreateParams;
+                cp.Style |= 0x00020000; // WS_MINIMIZEBOX
+                cp.Style |= 0x00080000; // WS_SYSMENU
+                return cp;
+            }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            const int WM_SYSCOMMAND = 0x0112;
+            const int SC_MINIMIZE = 0xF020;
+            const int SC_RESTORE = 0xF120;
+            int cmd = m.Msg == WM_SYSCOMMAND ? (m.WParam.ToInt32() & 0xFFF0) : 0;
+            if (cmd == SC_MINIMIZE && WindowState == FormWindowState.Normal)
+            {
+                // pehla taskbar click: minimize
+                base.WndProc(ref m);
+                return;
+            }
+            if (cmd == SC_RESTORE && WindowState == FormWindowState.Minimized)
+            {
+                base.WndProc(ref m);
+                return;
+            }
+            base.WndProc(ref m);
+        }
 
         public MainForm()
         {
