@@ -448,10 +448,30 @@ function Home() {
   const [siteDialog, setSiteDialog] = useState(false)
   const [siteName, setSiteName] = useState('')
   const [siteUrl, setSiteUrl] = useState('')
+  const [siteEdit, setSiteEdit] = useState<number | null>(null)
+  const [siteMenu, setSiteMenu] = useState<number | null>(null)
   function addSite() {
+    setSiteEdit(null)
     setSiteName('')
     setSiteUrl('')
     setSiteDialog(true)
+  }
+  function editSite(i: number) {
+    const it = extra[i]
+    if (!it) return
+    setSiteMenu(null)
+    setSiteEdit(i)
+    setSiteName(it.name)
+    setSiteUrl(it.url)
+    setSiteDialog(true)
+  }
+  function deleteSite(i: number) {
+    const it = extra[i]
+    setSiteMenu(null)
+    const next = extra.filter((_, k) => k !== i)
+    setExtra(next)
+    try { localStorage.setItem('dial-extra', JSON.stringify(next)) } catch {}
+    if (it) say(`${it.name} removed`)
   }
   function saveSite() {
     const raw = siteUrl.trim()
@@ -461,11 +481,13 @@ function Home() {
     if (!name) {
       try { name = new URL(url).hostname.replace(/^www\./, '') } catch { name = raw }
     }
-    const next = [...extra, { name, url }]
+    const editing = siteEdit != null && siteEdit < extra.length
+    const next = editing ? extra.map((x, k) => (k === siteEdit ? { name, url } : x)) : [...extra, { name, url }]
     setExtra(next)
     try { localStorage.setItem('dial-extra', JSON.stringify(next)) } catch {}
     setSiteDialog(false)
-    say(`${name} added to Speed Dial`)
+    setSiteEdit(null)
+    say(editing ? `${name} updated` : `${name} added to Speed Dial`)
   }
 
   const current = tabs.find((t) => t.id === active)
@@ -1267,13 +1289,33 @@ function Home() {
 
               {extra.length > 0 || true ? (
                 <div className="mt-16 flex w-full max-w-[1170px] flex-wrap justify-center gap-x-5 gap-y-6">
-                  {extra.map((e) => (
-                    <button key={e.url} type="button" title={e.url} onClick={() => openSite(e.url)} className="group block w-[150px] text-left sm:w-[175px]">
-                      <div className="grid aspect-[1.64] w-full place-items-center rounded-2xl bg-white/90 shadow-[0_2px_10px_rgba(0,0,0,0.15)] transition group-hover:-translate-y-0.5 group-hover:shadow-[0_8px_22px_rgba(0,0,0,0.25)] group-active:scale-95">
-                        <Favicon plain domain={e.url.replace(/^https?:\/\//, '').split('/')[0]} label={e.name} size="size-10" />
-                      </div>
-                      <div className="mt-2.5 truncate text-center text-base text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.55)]">{e.name}</div>
-                    </button>
+                  {extra.map((e, i) => (
+                    <div key={e.url + i} className="group relative w-[150px] sm:w-[175px]">
+                      <button type="button" title={e.url} onClick={() => openSite(e.url)} className="block w-full text-left">
+                        <div className="grid aspect-[1.64] w-full place-items-center rounded-2xl bg-white/90 shadow-[0_2px_10px_rgba(0,0,0,0.15)] transition group-hover:-translate-y-0.5 group-hover:shadow-[0_8px_22px_rgba(0,0,0,0.25)] group-active:scale-95">
+                          <Favicon plain domain={e.url.replace(/^https?:\/\//, '').split('/')[0]} label={e.name} size="size-10" />
+                        </div>
+                        <div className="mt-2.5 truncate text-center text-base text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.55)]">{e.name}</div>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`${e.name} options`}
+                        title="Options"
+                        onClick={() => setSiteMenu(siteMenu === i ? null : i)}
+                        className={`absolute top-1.5 right-1.5 grid size-7 place-items-center rounded-full bg-white/95 text-gray-700 shadow-[0_2px_8px_rgba(0,0,0,0.25)] transition hover:bg-white active:scale-90 ${siteMenu === i ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+                      >
+                        <EllipsisVertical className="size-4" />
+                      </button>
+                      {siteMenu === i && (
+                        <>
+                          <div className="fixed inset-0 z-10" onClick={() => setSiteMenu(null)} onContextMenu={(ev) => { ev.preventDefault(); setSiteMenu(null) }} />
+                          <div role="menu" className="anim-pop absolute top-9 right-1 z-20 w-[136px] overflow-hidden rounded-xl border border-black/10 bg-white py-1 text-[14px] text-gray-800 shadow-[0_10px_30px_rgba(0,0,0,0.3)]">
+                            <button type="button" role="menuitem" onClick={() => editSite(i)} className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-gray-100">Edit</button>
+                            <button type="button" role="menuitem" onClick={() => deleteSite(i)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-red-600 hover:bg-red-50">Delete</button>
+                          </div>
+                        </>
+                      )}
+                    </div>
                   ))}
                   <button type="button" onClick={addSite} className="group block w-[104px] text-left sm:w-[120px]">
                     <div className="grid aspect-[1.64] w-full place-items-center rounded-[22px] border border-white/40 bg-white/20 shadow-[0_6px_20px_rgba(0,0,0,0.15)] backdrop-blur-md transition-all duration-300 group-hover:-translate-y-1 group-hover:bg-white/30 group-hover:shadow-[0_12px_28px_rgba(0,0,0,0.25)] group-active:scale-95">
@@ -1391,8 +1433,8 @@ function Home() {
                   onSubmit={(e) => { e.preventDefault(); saveSite() }}
                   className="anim-pop w-full max-w-[420px] rounded-2xl bg-white p-6 text-gray-900 shadow-[0_20px_60px_rgba(0,0,0,0.4)]"
                 >
-                  <h3 className="text-[20px] font-semibold">Add a site</h3>
-                  <p className="mt-1 text-[14px] text-gray-500">Speed Dial pe ek naya shortcut</p>
+                  <h3 className="text-[20px] font-semibold">{siteEdit != null ? 'Edit site' : 'Add a site'}</h3>
+                  <p className="mt-1 text-[14px] text-gray-500">{siteEdit != null ? 'Naam ya URL badlo' : 'Speed Dial pe ek naya shortcut'}</p>
                   <label className="mt-5 block text-[14px] font-medium text-gray-700">
                     Site name
                     <input autoFocus value={siteName} onChange={(e) => setSiteName(e.target.value)} placeholder="YouTube" aria-label="Site name" className="mt-1.5 h-11 w-full rounded-xl border border-gray-300 px-3 text-[16px] outline-none focus:border-gray-500" />
@@ -1403,7 +1445,7 @@ function Home() {
                   </label>
                   <div className="mt-6 flex justify-end gap-2">
                     <button type="button" onClick={() => setSiteDialog(false)} className="h-11 rounded-xl px-4 text-[15px] font-medium text-gray-700 hover:bg-gray-100">Cancel</button>
-                    <button type="submit" disabled={!siteUrl.trim()} className="h-11 rounded-xl px-5 text-[15px] font-semibold text-white transition hover:brightness-110 active:scale-95 disabled:opacity-40" style={{ background: T.accent }}>Add site</button>
+                    <button type="submit" disabled={!siteUrl.trim()} className="h-11 rounded-xl px-5 text-[15px] font-semibold text-white transition hover:brightness-110 active:scale-95 disabled:opacity-40" style={{ background: T.accent }}>{siteEdit != null ? 'Save' : 'Add site'}</button>
                   </div>
                 </form>
               </div>
