@@ -17,7 +17,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.3.3";
+        public const string Version = "1.3.4";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -35,6 +35,7 @@ namespace Nova
         private readonly WebView2 _chrome = new WebView2();   // the new design (UI)
         private readonly WebView2 _content = new WebView2();  // the web page, drawn over the design's frame
         private readonly WebView2 _side = new WebView2();     // a sidebar app (real site, no iframe)
+        private TaskCompletionSource<bool> _sideNav;
         [DllImport("user32.dll")]
         private static extern bool ReleaseCapture();
 
@@ -185,6 +186,10 @@ namespace Nova
                 ss.UserAgent = CleanUserAgent;
                 ss.IsStatusBarEnabled = false;
                 ss.AreDefaultContextMenusEnabled = false;
+                _side.CoreWebView2.NavigationCompleted += (s, e) =>
+                {
+                    try { _sideNav?.TrySetResult(true); } catch { }
+                };
                 _side.CoreWebView2.NewWindowRequested += (s, e) =>
                 {
                     e.Handled = true;
@@ -1274,6 +1279,24 @@ namespace Nova
 
         // Crawl Search: DuckDuckGo/Bing se results background me laao (web / images / videos / news
         // + page number), design unhe apne page pe dikhata hai.
+        // Bing ke page 2, 3... sirf asli browser session (cookies) me aate hain; plain HTTP pe
+        // Bing hamesha page 1 deta hai. Isliye page > 1 ke liye chhupa hua side webview use karte hain.
+        private async Task<string> FetchViaSideAsync(string url)
+        {
+            try
+            {
+                if (_side.CoreWebView2 == null || _side.Visible) return "";
+                var tcs = new TaskCompletionSource<bool>();
+                _sideNav = tcs;
+                _side.CoreWebView2.Navigate(url);
+                await Task.WhenAny(tcs.Task, Task.Delay(15000));
+                await Task.Delay(900);
+                string r = await _side.CoreWebView2.ExecuteScriptAsync("document.documentElement.outerHTML");
+                return JsonSerializer.Deserialize<string>(r) ?? "";
+            }
+            catch { return ""; }
+        }
+
         private static string AttrOf(string tag, string name)
         {
             var m = Regex.Match(tag ?? "", name + "=\"([^\"]*)\"");
@@ -1305,7 +1328,9 @@ namespace Nova
 
                     if (kind == "images")
                     {
-                        string html = await http.GetStringAsync("https://www.bing.com/images/search?q=" + enc + "&first=" + first);
+                        string imgUrl = "https://www.bing.com/images/search?q=" + enc + "&first=" + first;
+                        string html = page > 1 ? await FetchViaSideAsync(imgUrl) : await http.GetStringAsync(imgUrl);
+                        if (string.IsNullOrEmpty(html)) html = await http.GetStringAsync(imgUrl);
                         foreach (Match m in Regex.Matches(html, "class=\"iusc\"[^>]*m=\"([^\"]+)\""))
                         {
                             if (items.Count >= 30) break;
@@ -1317,7 +1342,9 @@ namespace Nova
                     }
                     else if (kind == "videos")
                     {
-                        string html = await http.GetStringAsync("https://www.bing.com/videos/search?q=" + enc + "&first=" + first);
+                        string vidUrl = "https://www.bing.com/videos/search?q=" + enc + "&first=" + first;
+                        string html = page > 1 ? await FetchViaSideAsync(vidUrl) : await http.GetStringAsync(vidUrl);
+                        if (string.IsNullOrEmpty(html)) html = await http.GetStringAsync(vidUrl);
                         foreach (Match m in Regex.Matches(html, "<a[^>]*class=\"mc_vtvc_link\"[^>]*>", RegexOptions.Singleline))
                         {
                             if (items.Count >= 20) break;
@@ -1342,7 +1369,9 @@ namespace Nova
                     }
                     else if (kind == "news")
                     {
-                        string html = await http.GetStringAsync("https://www.bing.com/news/search?q=" + enc + "&first=" + first);
+                        string newsUrl = "https://www.bing.com/news/search?q=" + enc + "&first=" + first;
+                        string html = page > 1 ? await FetchViaSideAsync(newsUrl) : await http.GetStringAsync(newsUrl);
+                        if (string.IsNullOrEmpty(html)) html = await http.GetStringAsync(newsUrl);
                         foreach (Match m in Regex.Matches(html, "<div class=\"news-card[^\"]*\"[^>]*>", RegexOptions.Singleline))
                         {
                             if (items.Count >= 20) break;
@@ -1362,8 +1391,8 @@ namespace Nova
                     }
                     else
                     {
-                        // web: DuckDuckGo pehle, challenge aaye to Bing
-                        try
+                        // web: DuckDuckGo pehle (sirf page 1), challenge aaye to Bing
+                        if (page <= 1) try
                         {
                             string ddg = await http.GetStringAsync("https://html.duckduckgo.com/html/?q=" + enc);
                             var re = new Regex("<a[^>]*class=\"result__a\"[^>]*href=\"([^\"]+)\"[^>]*>([\\s\\S]*?)</a>[\\s\\S]*?(?:class=\"result__snippet\"[^>]*>([\\s\\S]*?)</a>)?");
@@ -1383,7 +1412,9 @@ namespace Nova
                         catch { }
                         if (items.Count == 0)
                         {
-                            string bing = await http.GetStringAsync("https://www.bing.com/search?q=" + enc + "&first=" + first + "&setlang=en");
+                            string webUrl = "https://www.bing.com/search?q=" + enc + "&first=" + first + "&setlang=en";
+                            string bing = page > 1 ? await FetchViaSideAsync(webUrl) : await http.GetStringAsync(webUrl);
+                            if (string.IsNullOrEmpty(bing)) bing = await http.GetStringAsync(webUrl);
                             foreach (Match b in Regex.Matches(bing, "<li class=\"b_algo\".*?</li>", RegexOptions.Singleline))
                             {
                                 if (items.Count >= 12) break;
