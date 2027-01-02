@@ -157,7 +157,10 @@ function Home() {
   const [tabs, setTabs] = useState<Tab[]>([{ id: 1, title: 'Speed Dial', kind: 'dial' }])
   const [active, setActive] = useState(1)
   const nextId = useRef(2)
-  const [q, setQ] = useState('')
+  // Har tab ka apna search box text — ek tab me likha hua doosre tab me nahi dikhna chahiye.
+  const [qByTab, setQByTab] = useState<Record<number, string>>({})
+  const q = qByTab[active] ?? ''
+  const setQ = (v: string) => setQByTab((m) => ({ ...m, [active]: v }))
   const [addr, setAddr] = useState('')
   const [zoom, setZoom] = useState(1)
   const [zoomOpen, setZoomOpen] = useState(false)
@@ -424,7 +427,6 @@ function Home() {
     })
     setActive(id)
     setRes(null)
-    setQ('')
     setAddr('')
     setPageShot(null)
   }
