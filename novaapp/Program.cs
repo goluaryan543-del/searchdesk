@@ -18,7 +18,7 @@ namespace Nova
 {
     internal static class Program
     {
-        public const string Version = "1.6.8";
+        public const string Version = "1.6.9";
         public const string SiteUrl = "https://goluaryan543-del.github.io/searchdesk/nova/";
 
         [STAThread]
@@ -204,7 +204,18 @@ namespace Nova
                     }
                     catch { }
                 };
-                _content.CoreWebView2.NavigationCompleted += (s, e) => { SendUrl(); ApplyAdCosmetic(); if (_blockTrackers) ApplyGeoOverride(); };
+                _content.CoreWebView2.NavigationCompleted += (s, e) =>
+                {
+                    SendUrl();
+                    ApplyAdCosmetic();
+                    if (_blockTrackers) ApplyGeoOverride();
+                    try
+                    {
+                        if (e.IsSuccess && _content.CoreWebView2 != null)
+                            AddHistory(_content.CoreWebView2.Source ?? "", _content.CoreWebView2.DocumentTitle ?? "");
+                    }
+                    catch { }
+                };
                 _content.CoreWebView2.DownloadStarting += (s, e) =>
                 {
                     // A Chrome Web Store install inside the page arrives as a .crx download;
@@ -307,6 +318,77 @@ namespace Nova
             }
         }
 
+        // Real browsing history (sidebar > History). Har page navigation yahan record hoti hai.
+        private sealed class HistEntry
+        {
+            public string Url { get; set; } = "";
+            public string Title { get; set; } = "";
+            public long Time { get; set; }
+        }
+
+        private readonly List<HistEntry> _history = new List<HistEntry>();
+        private bool _histLoaded;
+
+        private string HistoryPath
+        {
+            get
+            {
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nova", "history.json");
+            }
+        }
+
+        private void LoadHistory()
+        {
+            if (_histLoaded) return;
+            _histLoaded = true;
+            try
+            {
+                if (!File.Exists(HistoryPath)) return;
+                var list = JsonSerializer.Deserialize<List<HistEntry>>(File.ReadAllText(HistoryPath));
+                if (list != null) _history.AddRange(list);
+            }
+            catch { }
+        }
+
+        private void SaveHistory()
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(HistoryPath);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                File.WriteAllText(HistoryPath, JsonSerializer.Serialize(_history));
+            }
+            catch { }
+        }
+
+        private void AddHistory(string url, string title)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(url)) return;
+                string u = url.Trim();
+                if (!(u.StartsWith("http://") || u.StartsWith("https://"))) return;
+                LoadHistory();
+                long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                // Ek hi page ka turant dobara aana (redirect, reload) alag entry na bane
+                if (_history.Count > 0)
+                {
+                    var last = _history[0];
+                    if (last.Url == u && now - last.Time < 15000) { last.Time = now; if (!string.IsNullOrWhiteSpace(title)) last.Title = title; SaveHistory(); return; }
+                }
+                _history.Insert(0, new HistEntry { Url = u, Title = string.IsNullOrWhiteSpace(title) ? u : title, Time = now });
+                if (_history.Count > 600) _history.RemoveRange(600, _history.Count - 600);
+                SaveHistory();
+            }
+            catch { }
+        }
+
+        private void PostHistory()
+        {
+            LoadHistory();
+            PostChrome(new { type = "history", items = _history });
+        }
+
         private void SendUrl()
         {
             try
@@ -364,6 +446,25 @@ namespace Nova
                                 root.TryGetProperty("y", out var exy) ? exy.GetInt32() : 0,
                                 root.TryGetProperty("w", out var exw) ? exw.GetInt32() : 0,
                                 root.TryGetProperty("h", out var exh) ? exh.GetInt32() : 0);
+                            break;
+                        case "getHistory":
+                            PostHistory();
+                            break;
+                        case "clearHistory":
+                            LoadHistory();
+                            _history.Clear();
+                            SaveHistory();
+                            PostHistory();
+                            break;
+                        case "deleteHistory":
+                            {
+                                string du = root.TryGetProperty("url", out var duEl) ? (duEl.GetString() ?? "") : "";
+                                long dt = root.TryGetProperty("time", out var dtEl) && dtEl.ValueKind == JsonValueKind.Number ? dtEl.GetInt64() : 0;
+                                LoadHistory();
+                                _history.RemoveAll(h => h.Url == du && (dt == 0 || h.Time == dt));
+                                SaveHistory();
+                                PostHistory();
+                            }
                             break;
                         case "pageMenuClose":
                             if (_menuOpen)

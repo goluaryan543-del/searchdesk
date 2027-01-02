@@ -30,6 +30,7 @@ import {
   ChevronDown,
   ChevronUp,
   ShieldCheck,
+  Trash2,
   Megaphone,
   EyeOff,
   House,
@@ -236,6 +237,12 @@ function Home() {
   const [railHover, setRailHover] = useState(false)
   const [setupOpen, setSetupOpen] = useState(false)
   const [openApp, setOpenApp] = useState<string | null>(null)
+  // Real browsing history (host se aati hai) + recently closed tabs
+  const [histItems, setHistItems] = useState<{ url: string; title: string; time: number }[]>([])
+  const [histQ, setHistQ] = useState('')
+  const [histSel, setHistSel] = useState<Record<string, boolean>>({})
+  const [recentClosed, setRecentClosed] = useState<{ url: string; title: string; time: number }[]>([])
+  const [histAll, setHistAll] = useState(false)
   const [engine, setEngine] = useState<'crawl' | 'google' | 'bing' | 'ai'>('google')
   const [snapOpen, setSnapOpen] = useState(false)
   const [mediaOpen, setMediaOpen] = useState(false)
@@ -434,12 +441,14 @@ function Home() {
     hostPost({ type: 'navigate', url: u })
   }
   function closeTab(id: number) {
-    setTabs((t) => {
-      if (t.length === 1) return t
-      const rest = t.filter((x) => x.id !== id)
-      if (id === active) setActive(rest[rest.length - 1].id)
-      return rest
-    })
+    if (tabs.length === 1) return
+    const cur = tabs.find((x) => x.id === id)
+    if (cur && cur.url) {
+      setRecentClosed((r) => [{ url: cur.url as string, title: cur.title || (cur.url as string), time: Date.now() }, ...r].slice(0, 20))
+    }
+    const rest = tabs.filter((x) => x.id !== id)
+    setTabs(rest)
+    if (id === active) setActive(rest[rest.length - 1].id)
   }
   const [siteDialog, setSiteDialog] = useState(false)
   const [siteName, setSiteName] = useState('')
@@ -577,6 +586,11 @@ function Home() {
     }
   }, [])
 
+  // History panel khulte hi host se asli history maango
+  useEffect(() => {
+    if (openApp === 'tool:history') hostPost({ type: 'getHistory' })
+  }, [openApp])
+
   // Sidebar apps run as a real WebView2 laid over this panel (no iframe, so sites
   // like WhatsApp Web, Instagram and YouTube work). Send its rect while the panel is open.
   const sideFrameRef = useRef<HTMLDivElement>(null)
@@ -647,6 +661,11 @@ function Home() {
       if (typeof d === 'string') { try { d = JSON.parse(d) } catch { return } }
       const m = d as { type?: string; data?: string | null; value?: string; ok?: boolean; id?: string; path?: string; name?: string; canBack?: boolean; canFwd?: boolean; err?: string }
       if (!m) return
+      if (m.type === 'history') {
+        const hm = m as unknown as { items?: { url?: string; title?: string; time?: number }[] }
+        setHistItems((hm.items || []).filter((h) => h && h.url).map((h) => ({ url: h.url || '', title: h.title || h.url || '', time: h.time || 0 })))
+        return
+      }
       if (m.type === 'pageShot') { setPageShot(typeof m.data === 'string' ? m.data : null); return }
       if (m.type === 'zoom' && typeof (m as unknown as { value?: number }).value === 'number') { setZoom((m as unknown as { value: number }).value); return }
       if (m.type === 'protections') {
@@ -1198,11 +1217,98 @@ function Home() {
                   </div>
                 )
               )}
-              {tool?.id === 'history' && (
-                <ul className="divide-y divide-gray-100">
-                  {tabs.map((t) => (<li key={t.id} className="py-3">{t.title}</li>))}
-                </ul>
-              )}
+              {tool?.id === 'history' && (() => {
+                const hq = histQ.trim().toLowerCase()
+                const fmtTime = (t: number) => new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
+                const dayLabel = (t: number) => {
+                  const d = new Date(t)
+                  const n = new Date()
+                  const same = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
+                  if (same(d, n)) return 'Today - ' + d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+                  const y = new Date(n); y.setDate(n.getDate() - 1)
+                  if (same(d, y)) return 'Yesterday'
+                  return d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+                }
+                const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, '') } catch { return u } }
+                const shown = histItems.filter((h) => !hq || h.title.toLowerCase().includes(hq) || h.url.toLowerCase().includes(hq))
+                const cap = histAll ? 400 : 14
+                const limited = shown.slice(0, cap)
+                const groups: { label: string; items: typeof limited }[] = []
+                for (const h of limited) {
+                  const label = dayLabel(h.time)
+                  const g = groups[groups.length - 1]
+                  if (g && g.label === label) g.items.push(h)
+                  else groups.push({ label, items: [h] })
+                }
+                const selKeys = Object.keys(histSel).filter((k) => histSel[k])
+                const keyOf = (h: { url: string; time: number }) => h.url + '|' + h.time
+                const delRow = (h: { url: string; time: number }) => {
+                  setHistItems((l) => l.filter((x) => !(x.url === h.url && x.time === h.time)))
+                  hostPost({ type: 'deleteHistory', url: h.url, time: h.time })
+                }
+                return (
+                  <div className="flex flex-col gap-3 text-[14px] text-gray-800">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <History className="size-5 text-gray-700" />
+                        <h2 className="text-[18px] font-semibold text-gray-900">History</h2>
+                      </div>
+                      <button type="button" onClick={() => { setHistItems([]); setHistSel({}); setRecentClosed([]); hostPost({ type: 'clearHistory' }) }} className="shrink-0 rounded-full bg-gray-100 px-3 py-1.5 text-[12px] font-medium text-gray-700 transition hover:bg-gray-200 active:scale-95">Delete browsing data...</button>
+                    </div>
+                    <label className="flex items-center gap-2 rounded-full border border-gray-300 bg-white px-3 py-2 transition focus-within:border-gray-500">
+                      <Search className="size-4 shrink-0 text-gray-500" />
+                      <input value={histQ} onChange={(e) => setHistQ(e.target.value)} placeholder="Search history" aria-label="Search history" className="w-full min-w-0 bg-transparent text-[13px] outline-none select-text" />
+                      {histQ && <button type="button" aria-label="Clear search" onClick={() => setHistQ('')} className="grid size-5 shrink-0 place-items-center rounded-full hover:bg-gray-100"><X className="size-3.5" /></button>}
+                    </label>
+                    {selKeys.length > 0 && (
+                      <div className="flex items-center justify-between rounded-xl bg-gray-50 px-3 py-2 text-[13px]">
+                        <span>{selKeys.length} selected</span>
+                        <button type="button" onClick={() => { for (const k of selKeys) { const i = k.lastIndexOf('|'); delRow({ url: k.slice(0, i), time: Number(k.slice(i + 1)) }) } setHistSel({}) }} className="rounded-full bg-gray-900 px-3 py-1 text-[12px] font-medium text-white hover:bg-black">Delete selected</button>
+                      </div>
+                    )}
+                    {recentClosed.length > 0 && !hq && (
+                      <section className="rounded-xl border border-gray-200 bg-white p-2.5">
+                        <div className="flex items-center justify-between px-1 pb-1.5">
+                          <h3 className="text-[13px] font-semibold text-gray-900">Recently closed</h3>
+                          <button type="button" onClick={() => setRecentClosed([])} className="text-[11.5px] font-medium text-gray-600 underline underline-offset-2 hover:text-gray-900">Clear</button>
+                        </div>
+                        {recentClosed.slice(0, 5).map((c) => (
+                          <div key={c.url + c.time} className="flex items-center gap-2 rounded-lg px-1.5 py-1.5 hover:bg-gray-50">
+                            <span className="w-[52px] shrink-0 text-[11.5px] tabular-nums text-gray-500">{fmtTime(c.time)}</span>
+                            <Favicon plain domain={hostOf(c.url)} label={c.title} size="size-4" />
+                            <button type="button" onClick={() => openTabUrl(c.url)} title={c.url} className="min-w-0 flex-1 truncate text-left text-[12.5px] text-gray-900 hover:underline">{c.title}</button>
+                          </div>
+                        ))}
+                      </section>
+                    )}
+                    {groups.length === 0 ? (
+                      <p className="rounded-xl bg-gray-50 px-4 py-6 text-center text-[14px] text-gray-500">{histItems.length === 0 ? 'No history yet. Pages you open will appear here.' : 'No history matches this search.'}</p>
+                    ) : groups.map((g) => (
+                      <section key={g.label} className="rounded-xl border border-gray-200 bg-white p-2.5">
+                        <h3 className="px-1.5 pb-1.5 text-[13px] font-semibold text-gray-900">{g.label}</h3>
+                        <div className="flex flex-col">
+                          {g.items.map((h) => {
+                            const k = keyOf(h)
+                            return (
+                              <div key={k} className="group flex items-center gap-2 rounded-lg px-1.5 py-1.5 transition hover:bg-gray-50">
+                                <input type="checkbox" checked={!!histSel[k]} onChange={(e) => setHistSel((m) => ({ ...m, [k]: e.target.checked }))} aria-label={`Select ${h.title}`} className="size-3.5 shrink-0 accent-gray-900" />
+                                <span className="w-[48px] shrink-0 text-[11.5px] tabular-nums text-gray-500">{fmtTime(h.time)}</span>
+                                <Favicon plain domain={hostOf(h.url)} label={h.title} size="size-4" />
+                                <button type="button" onClick={() => openTabUrl(h.url)} title={h.url} className="min-w-0 flex-1 truncate text-left text-[13px] text-gray-900 hover:underline">{h.title}</button>
+                                <span className="hidden max-w-[72px] shrink-0 truncate text-[11px] text-gray-400 sm:block">{hostOf(h.url)}</span>
+                                <button type="button" aria-label="Remove item" onClick={() => delRow(h)} className="grid size-6 shrink-0 place-items-center rounded-md opacity-0 transition hover:bg-gray-200 group-hover:opacity-100"><Trash2 className="size-3.5" /></button>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      </section>
+                    ))}
+                    {shown.length > cap && !histAll && (
+                      <button type="button" onClick={() => setHistAll(true)} className="self-center text-[12.5px] font-medium text-gray-700 underline underline-offset-2 hover:text-gray-900">Show more</button>
+                    )}
+                  </div>
+                )
+              })()}
               {tool?.id === 'bookmarks' && (
                 <ul className="divide-y divide-gray-100">
                   {extra.length === 0 && <li className="py-3 text-gray-400">No bookmarks yet.</li>}
