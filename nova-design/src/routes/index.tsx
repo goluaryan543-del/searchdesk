@@ -402,19 +402,27 @@ function Home() {
       return rest
     })
   }
+  const [siteDialog, setSiteDialog] = useState(false)
+  const [siteName, setSiteName] = useState('')
+  const [siteUrl, setSiteUrl] = useState('')
   function addSite() {
-    const u = window.prompt('Website address', 'example.com')
-    if (!u) return
-    const url = u.startsWith('http') ? u : `https://${u}`
-    let name = u
-    try {
-      name = new URL(url).hostname.replace(/^www\./, '')
-    } catch {}
+    setSiteName('')
+    setSiteUrl('')
+    setSiteDialog(true)
+  }
+  function saveSite() {
+    const raw = siteUrl.trim()
+    if (!raw) return
+    const url = raw.startsWith('http') ? raw : `https://${raw}`
+    let name = siteName.trim()
+    if (!name) {
+      try { name = new URL(url).hostname.replace(/^www\./, '') } catch { name = raw }
+    }
     const next = [...extra, { name, url }]
     setExtra(next)
-    try {
-      localStorage.setItem('dial-extra', JSON.stringify(next))
-    } catch {}
+    try { localStorage.setItem('dial-extra', JSON.stringify(next)) } catch {}
+    setSiteDialog(false)
+    say(`${name} added to Speed Dial`)
   }
 
   const current = tabs.find((t) => t.id === active)
@@ -1230,6 +1238,31 @@ function Home() {
                 )}
               </div>
             </div>
+
+            {siteDialog && (
+              <div className="fixed inset-0 z-[90] grid place-items-center bg-black/45 p-4" onClick={() => setSiteDialog(false)}>
+                <form
+                  onClick={(e) => e.stopPropagation()}
+                  onSubmit={(e) => { e.preventDefault(); saveSite() }}
+                  className="anim-pop w-full max-w-[420px] rounded-2xl bg-white p-6 text-gray-900 shadow-[0_20px_60px_rgba(0,0,0,0.4)]"
+                >
+                  <h3 className="text-[20px] font-semibold">Add a site</h3>
+                  <p className="mt-1 text-[14px] text-gray-500">Speed Dial pe ek naya shortcut</p>
+                  <label className="mt-5 block text-[14px] font-medium text-gray-700">
+                    Site name
+                    <input autoFocus value={siteName} onChange={(e) => setSiteName(e.target.value)} placeholder="YouTube" aria-label="Site name" className="mt-1.5 h-11 w-full rounded-xl border border-gray-300 px-3 text-[16px] outline-none focus:border-gray-500" />
+                  </label>
+                  <label className="mt-4 block text-[14px] font-medium text-gray-700">
+                    Website URL
+                    <input value={siteUrl} onChange={(e) => setSiteUrl(e.target.value)} placeholder="youtube.com" aria-label="Website URL" className="mt-1.5 h-11 w-full rounded-xl border border-gray-300 px-3 text-[16px] outline-none focus:border-gray-500" />
+                  </label>
+                  <div className="mt-6 flex justify-end gap-2">
+                    <button type="button" onClick={() => setSiteDialog(false)} className="h-11 rounded-xl px-4 text-[15px] font-medium text-gray-700 hover:bg-gray-100">Cancel</button>
+                    <button type="submit" disabled={!siteUrl.trim()} className="h-11 rounded-xl px-5 text-[15px] font-semibold text-white transition hover:brightness-110 active:scale-95 disabled:opacity-40" style={{ background: T.accent }}>Add site</button>
+                  </div>
+                </form>
+              </div>
+            )}
 
             <button type="button" aria-label="Customize" onClick={() => say('Easy setup')} className="absolute top-[268px] right-5 hidden text-white/80 lg:block">
               <Smile className="size-5" />
